@@ -353,7 +353,8 @@ $('menu').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.i
 const onEngine = e => { const d = e.data; if (d.type !== 'viz') return; viz = d; lvl += (d.rms - lvl) * 0.3; $('rOut').textContent = d.rms > 1e-4 ? (20 * Math.log10(d.rms)).toFixed(1).replace('-', '−') : '−∞'; $('rVoices').textContent = d.active; };
 let lastNode = -1; function paintLive() { if (viz.node !== lastNode) { lastNode = viz.node; document.querySelectorAll('.nd .ring').forEach((c, n) => c.setAttribute('opacity', n === lastNode ? 1 : 0)); } if (page === 1) paintScopes(); if (page === 2) { const b = $('grBar'); if (b) b.style.width = clamp((viz.gr || 0) * 8.7 / 40 * 100, 0, 100) + '%'; } }
 async function srcOf(id, file) { const el = document.getElementById(id); return el ? el.textContent : await (await fetch(file)).text(); }
-async function wake() { $('wakeMsg').textContent = 'starting…';
+async function wake() { if (window.nacreNative) { node = window.nacreNative.node; node.port.onmessage = onEngine; dirtyP = true; dirtyT = true; tSent = 0; push(); $('wake').style.display = 'none'; return; }   // an engine supplied from outside the page
+  $('wakeMsg').textContent = 'starting…';
   try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([await srcOf('srcEngine', 'engine.js')], { type: 'application/javascript' })));
     node = new AudioWorkletNode(ctx, 'nacre', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
@@ -365,3 +366,4 @@ $('bWake').addEventListener('click', wake);
 let tPrev = performance.now();
 function frame() { const now = performance.now(), dt = Math.min(0.1, (now - tPrev) / 1000); tPrev = now; playMotion(now, dt); heal(dt); learnWatch(); push(); if (!node) { viz.pos = P.pos; } if (page === 0) render(); paintLive(); requestAnimationFrame(frame); }
 touch(); paintOrbs(); paintTool(); paintAlts(); paintMotion(); paintMenu(); for (const p of PAINT) p(); frame();
+if (window.nacreNative) wake();
