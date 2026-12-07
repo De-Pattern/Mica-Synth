@@ -1,0 +1,101 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>mica quick start</title>
+<style>
+@font-face{font-family:'Inter Tight';src:url(../ui/fonts/InterTight.ttf);font-weight:100 900}
+@font-face{font-family:Newsreader;src:url(../ui/fonts/Newsreader-Italic.ttf);font-weight:200 800;font-style:italic}
+@page{size:Letter;margin:17mm 18mm}
+body{font-family:'Inter Tight',sans-serif;font-size:10.4pt;line-height:1.5;color:#39302e;margin:0}
+h1{font-family:Newsreader,serif;font-style:italic;font-weight:400;font-size:40pt;color:#2b453d;margin:0 0 2pt}
+h2{font-family:Newsreader,serif;font-style:italic;font-weight:400;font-size:19pt;color:#2b453d;margin:20pt 0 5pt;border-bottom:1px solid #cfcab9;padding-bottom:3pt;break-after:avoid}
+h3{font-size:8.6pt;letter-spacing:.12em;text-transform:uppercase;color:#2b453d;margin:12pt 0 3pt;break-after:avoid}
+p{margin:0 0 7pt}ul,ol{margin:0 0 7pt;padding-left:16pt}li{margin-bottom:2.5pt}
+b{color:#241d1c}.o{color:#b0605b;font-weight:600}
+table{border-collapse:collapse;width:100%;margin:4pt 0 9pt;font-size:9.6pt;break-inside:avoid}td,th{border-bottom:1px solid #dcd8cb;padding:3.5pt 6pt 3.5pt 0;text-align:left;vertical-align:top}th{font-size:8pt;letter-spacing:.1em;text-transform:uppercase;color:#2b453d;font-weight:600}
+.chain{display:flex;align-items:stretch;gap:0;margin:8pt 0 10pt;break-inside:avoid}.chain div{flex:1;border:1px solid #cfcab9;border-radius:7pt;padding:6pt 7pt;background:#f1efe7;font-size:8.6pt;line-height:1.35}.chain div b{display:block;font-family:Newsreader,serif;font-style:italic;font-weight:400;font-size:13pt;color:#2b453d}.chain span{align-self:center;color:#b0605b;padding:0 3pt;font-size:13pt}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:9pt;background:#efede6;padding:0 3pt;border-radius:3pt}
+.note{border-left:3px solid #b0605b;padding:2pt 0 2pt 9pt;color:#5a504c;margin:6pt 0 9pt}
+</style></head><body>
+<h1>mica</h1>
+<p style="font-size:8.6pt;letter-spacing:.12em;text-transform:uppercase;color:#2b453d">Quick start · version 0.1</p>
+<p>mica plays a table of spectra: 64 frames, front to back, of 128 partials each. A moving position reads the table, four alterants bend the
+spectrum on its way out, and it sounds two ways at once, as partials and as a bank of bells tuned to its loudest partials. Then a diode filter
+and four effects.</p>
+<div class="chain"><div><b>Table</b>read at a moving position</div><span>→</span><div><b>Alterants</b>four, in order</div><span>→</span><div><b>Partials + bells</b>the voice</div><span>→</span><div><b>Filter</b>diode, with drive</div><span>→</span><div><b>Effects</b>tape, taps, room, squash</div></div>
+
+<h2>Install</h2>
+<ul>
+<li><b>Windows.</b> The app is <code>mica.exe</code>; run it from anywhere. For the plugin, copy the <code>mica.vst3</code> folder into <code>C:\Program Files\Common Files\VST3</code> and rescan in your host.</li>
+<li><b>macOS 11 or later.</b> Drag <code>mica.app</code> to Applications; copy <code>mica.vst3</code> to <code>~/Library/Audio/Plug-Ins/VST3</code> and <code>mica.component</code> to <code>~/Library/Audio/Plug-Ins/Components</code>. The builds are not signed by Apple, so clear the download flag once in Terminal: <code>xattr -dr com.apple.quarantine /Applications/mica.app</code> (and the same for the plugin folders).</li>
+<li><b>Linux.</b> Run <code>./mica</code>; copy <code>mica.vst3</code> to <code>~/.vst3</code>.</li>
+</ul>
+<p>In the app, choose your audio device and MIDI inputs under <b>Options</b> in the window's title bar.</p>
+
+<h2>First sound</h2>
+<ol>
+<li>Pick a <b>table</b> on the left. <b>Import</b> reads a picture as a table (bright is loud, up is higher) or measures a sound into one; you can also drop the file on the screen. <b>Restore</b> puts the table back as it was built.</li>
+<li>Hold a note: the keys on screen, a MIDI keyboard, or the computer keys <code>A W S E D F…</code> (<code>Z</code> and <code>X</code> move those an octave).</li>
+<li>Pick a <b>tool</b> at the left of the screen and drag on the table.</li>
+</ol>
+<table><tr><th style="width:15%">Tool</th><th>What a drag does</th></tr>
+<tr><td><b>scan</b></td><td>Drag up and down the table to choose where it is read. The same as the ring of the Scan dial.</td></tr>
+<tr><td><b>raise</b></td><td>Raises the partials under your hand.</td></tr>
+<tr><td><b>cut</b></td><td>Cuts them away.</td></tr>
+<tr><td><b>smooth</b></td><td>Evens out the table where you drag.</td></tr></table>
+<p><b>Rec motion</b> records one drag on the current tool and loops it. A recorded raise, cut or smooth works on a layer over the table that grows back, so a loop never eats the table away; a hand drag changes the table for good. Each tool keeps its own loop; <b>clear</b> stops them all. In the app and the plugin the loops run in the engine, so they keep playing with the window closed.</p>
+
+<h3>The three dials</h3>
+<p>Each dial is a ball to roll and a ring to turn. Double-click a dial to centre it.</p>
+<table><tr><th style="width:12%">Dial</th><th style="width:22%">Ball sideways</th><th style="width:22%">Ball up and down</th><th>Ring</th></tr>
+<tr><td><b>Strike</b></td><td>attack trim</td><td>length trim</td><td>The whole envelope: a click at the left, then decay and release grow; past the middle the attack lengthens and the sustain rises, to a slow pad.</td></tr>
+<tr><td><b>Scan</b></td><td>how fast the read position sweeps</td><td>how far it sweeps</td><td>Where in the table it is read.</td></tr>
+<tr><td><b>Air</b></td><td>stretch: pulls the partials and bells off the harmonic series</td><td>room size</td><td>How much room. At zero the room is off.</td></tr></table>
+
+<h3>Voice</h3>
+<p><b>Partials</b> and <b>bells</b> set how much of each way of sounding. <b>Hardness</b> is how the bells are struck, soft to hard; <b>bow</b> keeps them sounding while a note is held; <b>ring</b> is how long they ring. <b>Breath</b> loosens the phases of the partials into air. <b>Unison</b> stacks up to five detuned copies.</p>
+
+<h3>Alterants</h3>
+<p>Four slots that reshape the spectrum, in order, top first. The arrows choose the kind: <b>tilt</b>, <b>comb</b>, <b>shift</b>, <b>stretch</b>, <b>smear</b>, <b>odd · even</b>, <b>gate</b>, <b>fold</b>, <b>vowel</b>, <b>shuffle</b>, <b>contrast</b>. <b>Amount</b> is how much; the second slider is the kind's one shape control and is named for it; <b>motion</b> sweeps that shape slowly on its own.</p>
+
+<h3>Filter</h3>
+<p>The box under the alterants. Drag in it: sideways for cutoff, up and down for resonance. <b>LP</b>, <b>BP</b> and <b>HP</b> choose low pass, band pass or high pass. <b>Drive</b> pushes a pentode-style stage, <b>before</b> or <b>after</b> the filter (the button switches). <b>Strike depth</b> lets the envelope move the cutoff; below the middle it closes it instead.</p>
+
+<h2>Effects</h2>
+<p>The lamp beside each name switches it on; moving one of its sliders by hand switches it on too. Each is kept about as loud as the dry sound as its wet level goes up.</p>
+<table><tr><th style="width:12%">Effect</th><th>Controls</th></tr>
+<tr><td><b>Tape</b></td><td><b>drag</b>: each strike brakes the reel, which sags and swings back; <b>weight</b>: a light reel hiccups, a heavy one sags long; <b>double</b>: a second head; <b>head gap</b>; <b>input trim</b>: a four-track's input stage, pushed; <b>wet</b>.</td></tr>
+<tr><td><b>Taps</b></td><td>One delay line read at up to sixteen points. <b>Taps</b>, <b>length</b>, <b>spread</b> (bunched early or late), <b>taper</b> (fading in or out), <b>slurm</b> (smear), <b>feedback</b>, <b>width</b>, <b>wet</b>.</td></tr>
+<tr><td><b>Room</b></td><td>Thin, open air. <b>Size</b>, <b>decay</b>, <b>fog</b> (disperses and presses it), <b>grain</b> (cuts what goes in into scattered pieces), <b>age</b> (a cheap old unit at half the bits), <b>wet</b>. Size and wet follow the Air dial.</td></tr>
+<tr><td><b>Squash</b></td><td>A compressor pressed like putty. <b>Squish</b> (how hard it is pressed), <b>threshold</b>, <b>ratio</b>, <b>release</b>, <b>wet</b>. The bar shows the gain reduction.</td></tr></table>
+
+<h2>The sequence page</h2>
+<h3>Drawing the line</h3>
+<p>Sixteen nodes. <b>Drag across them</b> in one line: the order you pass through them is the order they play, and how fast your hand moves sets the rate (a quarter of the tempo up to four times it). A line can double back and cross itself; a jump over nodes is joined through the ones between; ending where you began makes a loop. <b>Ctrl-drag</b> (<b>Cmd</b> on a Mac) carries the line on from where it ended.</p>
+<ul>
+<li><b>Click</b> a node to switch it on or off. Off nodes are skipped.</li>
+<li><b>Notes</b>: drag a node up or down to change its note; double-click switches it. <b>Path</b> goes back to drawing.</li>
+<li><b>Reset</b> sends the line back to its first step. <b>Clear line</b> starts again with every node on.</li>
+<li><b>Tempo</b>, <b>gate</b>, <b>steps</b> (a longer line is sampled evenly to fit), <b>root</b>, <b>scale</b>, <b>scatter notes</b>.</li>
+<li>While it runs, a key on the keyboard moves the whole line to that key.</li>
+</ul>
+<h3>Clock</h3>
+<table><tr><th style="width:20%">Mode</th><th>Steps on</th></tr>
+<tr><td><b>tempo</b></td><td>the tempo, at the drawn rate</td></tr>
+<tr><td><b>lfo 1</b></td><td>each turn of LFO 1; in its dust shapes, each spike</td></tr>
+<tr><td><b>tempo × lfo</b></td><td>the tempo, up to four times faster as LFO 1 rises</td></tr>
+<tr><td><b>tempo ÷ lfo</b></td><td>the tempo, down to a quarter as LFO 1 rises</td></tr>
+<tr><td><b>midi</b></td><td>the host's tempo and play position (it starts and stops with the host), or MIDI clock; tempo if there is neither</td></tr></table>
+<p class="note">When LFO 1 drives the clock, the rate your hand drew is set aside and the LFO decides.</p>
+<h3>LFOs and the matrix</h3>
+<p><b>LFO 1</b> runs from sine, triangle, ramp and square through stepped random and ever more slewed random to dust: loose sparse clusters of spikes, then tight dense ones. <b>LFO 2</b> has the same first shapes, ending in stepped and slewed random; it drives LFO 1's rate, its shape, or both, by its depth. The cables down the left show what is patched.</p>
+<p>The <b>matrix</b> sends either LFO, or both, to <b>position</b>, <b>cutoff</b>, <b>pitch</b>, <b>alterants</b>, <b>stretch</b>, <b>breath</b>, <b>bells</b> and the tape's <b>drag</b>. Drag a cell up or down for its depth; double-click clears it.</p>
+
+<h2>Menu</h2>
+<p>The button at the top right (it shows the current preset's name) opens the menu.</p>
+<ul>
+<li><b>Presets</b>: type a name and save; click a name to load. Nine are built in. Yours are files in <code>Documents/mica/Presets</code>, so they can be copied between machines. A preset holds the whole patch: the table as it stands, the dials, the voice, alterants, filter, effects, the sequence, the LFOs and the matrix, and any recorded motion.</li>
+<li><b>Window</b>: 75 to 200 percent. The window can also be dragged by its corner. The size is remembered.</li>
+<li><b>MIDI controls</b>: press "teach a control", move something on screen, then move a knob or fader on your controller. Assignments are saved with the project. The × beside one forgets it.</li>
+</ul>
+
+<h2>Automation</h2>
+<p>Every control on the three pages is a host parameter, listed by name, so a host can automate it and record your moves as automation. The table you draw on or import, the drawn line and its notes, and any recorded motion are saved with the project.</p>
+</body></html>

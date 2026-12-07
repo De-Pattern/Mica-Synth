@@ -31,4 +31,28 @@ const MDEST = ['position', 'cutoff', 'pitch', 'alterants', 'stretch', 'breath', 
 function fitPath(draw, len) { const d = (draw || []).filter(n => n >= 0 && n < 16 && n === Math.floor(n)), L = Math.max(1, Math.min(32, len | 0)); if (!d.length) return [0];
   return d.length <= L ? d.slice() : Array.from({ length: L }, (_, i) => d[L === 1 ? 0 : Math.round(i * (d.length - 1) / (L - 1))]); }
 const SCALEN = ['minor', 'major', 'dorian', 'minor 5', 'major 5', 'whole', 'all 12'], SCALEL = [7, 7, 7, 5, 5, 6, 12];
-if (typeof module !== 'undefined') module.exports = { TABLES, ALTN, ALTP, P0, FX0, SEQ0, SCALEN, SCALEL, MDEST, strikeEnv, fitPath, NP, NF };
+const SRATES = [0.25, 0.5, 1, 2, 4];
+// Every control a host can automate or a MIDI control can be taught to, in the units the page uses. The order is permanent:
+// new ones go at the end. [id, name, min, max, kind (0 straight, 1 logarithmic, 2 whole steps), default]
+// tools/gen_params.js writes Source/Engine/MicaParams.h from this list.
+const PDEF = [['table', 'Table', 0, 7, 2, 0],
+  ['strike.x', 'Strike attack trim', -1, 1, 0, 0], ['strike.y', 'Strike length trim', -1, 1, 0, 0], ['strike.r', 'Strike envelope', 0, 1, 0, 0.45],
+  ['scan.x', 'Scan rate', -1, 1, 0, 0], ['scan.y', 'Scan reach', -1, 1, 0, 0.4], ['scan.r', 'Scan position', 0, 1, 0, 0.3],
+  ['air.x', 'Air stretch', -1, 1, 0, 0], ['air.y', 'Air room size', -1, 1, 0, 0], ['air.r', 'Air room', 0, 1, 0, 0.36],
+  ['part', 'Partials', 0, 1, 0, 0.8], ['bell', 'Bells', 0, 1, 0, 0], ['hit', 'Hardness', 0, 1, 0, 0.5], ['bow', 'Bow', 0, 1, 0, 0], ['breath', 'Breath', 0, 1, 0, 0],
+  ['ring', 'Ring', 0.1, 10, 1, 2.5], ['uni', 'Unison', 0, 1, 0, 0.3], ['volume', 'Volume', 0, 1, 0, 0.8]]
+  .concat(...[1, 2, 3, 4].map(i => [['alt' + i + '.type', 'Alterant ' + i + ' kind', 0, 11, 2, 0], ['alt' + i + '.amount', 'Alterant ' + i + ' amount', 0, 1, 0, 0.5], ['alt' + i + '.shape', 'Alterant ' + i + ' shape', 0, 1, 0, 0.5], ['alt' + i + '.motion', 'Alterant ' + i + ' motion', 0, 1, 0, 0]]))
+  .concat([['filter.cutoff', 'Filter cutoff', 40, 18000, 1, 9000], ['filter.resonance', 'Filter resonance', 0, 1, 0, 0.15], ['filter.drive', 'Filter drive', 0, 1, 0, 0], ['filter.depth', 'Filter strike depth', -1, 1, 0, 0], ['filter.post', 'Filter drive after', 0, 1, 2, 0], ['filter.type', 'Filter type', 0, 2, 2, 0],
+    ['tape.on', 'Tape', 0, 1, 2, 0], ['tape.drag', 'Tape drag', 0, 1, 0, 0.5], ['tape.weight', 'Tape weight', 0, 1, 0, 0.45], ['tape.dbl', 'Tape double', 0, 1, 0, 0], ['tape.lag', 'Tape head gap', 0, 1, 0, 0.3], ['tape.pre', 'Tape input trim', 0, 1, 0, 0], ['tape.mix', 'Tape wet', 0, 1, 0, 1],
+    ['taps.on', 'Taps', 0, 1, 2, 0], ['taps.n', 'Taps count', 1, 16, 2, 8], ['taps.len', 'Taps length', 0.05, 3, 1, 0.75], ['taps.spread', 'Taps spread', 0, 1, 0, 0.5], ['taps.taper', 'Taps taper', 0, 1, 0, 0.7], ['taps.slurm', 'Taps slurm', 0, 1, 0, 0.2], ['taps.fb', 'Taps feedback', 0, 0.9, 0, 0.25], ['taps.width', 'Taps width', 0, 1, 0, 0.8], ['taps.mix', 'Taps wet', 0, 1, 0, 0.35],
+    ['room.decay', 'Room decay', 0, 1, 0, 0.55], ['room.fog', 'Room fog', 0, 1, 0, 0.2], ['room.grain', 'Room grain', 0, 1, 0, 0], ['room.age', 'Room age', 0, 1, 0, 0],
+    ['comp.on', 'Squash', 0, 1, 2, 0], ['comp.squish', 'Squash squish', 0, 1, 0, 0.6], ['comp.thr', 'Squash threshold', 0, 1, 0, 0.4], ['comp.ratio', 'Squash ratio', 0, 1, 0, 0.6], ['comp.rel', 'Squash release', 0, 1, 0, 0.4], ['comp.mix', 'Squash wet', 0, 1, 0, 1],
+    ['lfo1.on', 'LFO 1', 0, 1, 2, 0], ['lfo1.rate', 'LFO 1 rate', 0.03, 40, 1, 1], ['lfo1.shape', 'LFO 1 shape', 0, 1, 0, 0],
+    ['lfo2.on', 'LFO 2', 0, 1, 2, 0], ['lfo2.rate', 'LFO 2 rate', 0.01, 20, 1, 0.2], ['lfo2.shape', 'LFO 2 shape', 0, 1, 0, 0], ['lfo2.mode', 'LFO 2 drives', 0, 2, 2, 0], ['lfo2.depth', 'LFO 2 depth', 0, 1, 0, 0.5]])
+  .concat(...[1, 2].map(r => MDEST.map(d => ['mm' + r + '.' + d, 'LFO ' + r + ' to ' + d, -1, 1, 0, 0])))
+  .concat([['seq.run', 'Sequence run', 0, 1, 2, 0], ['seq.tempo', 'Sequence tempo', 40, 240, 2, 110], ['seq.clock', 'Sequence clock', 0, 4, 2, 0], ['seq.rate', 'Sequence rate', 0, 4, 2, 2],
+    ['seq.steps', 'Sequence steps', 1, 32, 2, 16], ['seq.gate', 'Sequence gate', 0.05, 1, 0, 0.5], ['seq.root', 'Sequence root', 24, 72, 2, 48], ['seq.scale', 'Sequence scale', 0, 6, 2, 3]]);
+const PIDX = {}; PDEF.forEach((d, i) => { PIDX[d[0]] = i; });
+const p01 = (id, v) => { const d = PDEF[PIDX[id]]; return d[4] === 1 ? Math.log(v / d[2]) / Math.log(d[3] / d[2]) : (v - d[2]) / (d[3] - d[2]); };
+const pFrom01 = (id, t) => { const d = PDEF[PIDX[id]], v = d[4] === 1 ? d[2] * Math.pow(d[3] / d[2], t) : d[2] + (d[3] - d[2]) * t; return d[4] === 2 ? Math.round(v) : v; };
+if (typeof module !== 'undefined') module.exports = { TABLES, ALTN, ALTP, P0, FX0, SEQ0, SCALEN, SCALEL, SRATES, MDEST, PDEF, PIDX, strikeEnv, fitPath, NP, NF };

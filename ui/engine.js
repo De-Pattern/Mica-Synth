@@ -52,7 +52,7 @@ class Match { constructor(lo, hi) { this.d = 1e-6; this.w = 1e-6; this.g = 1; th
   tick(d2, w2) { if (d2 > 1e-7) { this.d += (d2 - this.d) * 0.00004; this.w += (w2 - this.w) * 0.00004; } if (++this.n >= 64) { this.n = 0; this.g += (clamp(Math.sqrt(this.d / (this.w + 1e-9)), this.lo, this.hi) - this.g) * 0.02; } return this.g; } }
 
 // ---------- tape: a reel that drags on every strike and catches up after, a second head for doubling, a four-track's input stage ----------
-class Tape { constructor() { this.N = 1 << 17; this.L = new Float32Array(this.N); this.R = new Float32Array(this.N); this.w = 0; this.lag = 96; this.dip = 0; this.ef = 0; this.es = 0; this.cool = 0; this.wp = 0; this.rw = 0; this.rt = 0; this.rc = 0;
+class Tape { constructor() { this.N = 1 << 17; this.L = new Float32Array(this.N); this.R = new Float32Array(this.N); this.w = 0; this.lag = 96; this.dip = 0; this.spd = 1; this.sv = 0; this.fp = 0; this.ef = 0; this.es = 0; this.cool = 0; this.wp = 0; this.rw = 0; this.rt = 0; this.rc = 0;
     this.h1l = 0; this.h1r = 0; this.c1l = 0; this.c1r = 0; this.h2l = 0; this.h2r = 0; this.c2l = 0; this.c2r = 0; this.lpl = 0; this.lpr = 0; this.m = new Match(0.2, 5); this.l = 0; this.r = 0; this.hk = 1 - Math.exp(-TAU * 28 / SR); }
   rd(b, pos) { const N = this.N, i = Math.floor(pos), f = pos - i, a = b[i & (N - 1)], c = b[(i + 1) & (N - 1)]; return a + (c - a) * f; }
   tick(l, r, q) { const dl = l, dr = r;
@@ -60,13 +60,19 @@ class Tape { constructor() { this.N = 1 << 17; this.L = new Float32Array(this.N)
       const g1 = Math.pow(10, q.pre * 44 / 20) * 3, g2 = 1.4 + q.pre * 2.2; this.c1l += (l - this.c1l) * this.hk; this.c1r += (r - this.c1r) * this.hk; let a = rail((l - this.c1l) * g1), b = rail((r - this.c1r) * g1);
       this.c2l += (a - this.c2l) * this.hk; this.c2r += (b - this.c2r) * this.hk; a = rail((a - this.c2l) * g2); b = rail((b - this.c2r) * g2); const mk = 0.3 / (1 + q.pre * 1.2), x = Math.min(1, q.pre * 6); l = l * (1 - x) + a * mk * x; r = r * (1 - x) + b * mk * x; }
     const N = this.N; this.L[this.w] = l; this.R[this.w] = r;
-    // a strike grabs the reel: speed drops, then lets go by its weight; the head falls behind and then runs a little fast to catch up
+    // The reel has weight. A strike brakes it, by how hard the strike lands and never quite the same twice, and the capstan's servo
+    // swings it back, a little past and back again; strikes close together pile up instead of starting over. The servo also
+    // catches up whatever the tape fell behind, so the drag stays alive through a whole sequence. Between strikes the reel wanders
+    // slowly and flutters faintly. Weight sets how heavy the reel is: light hiccups quickly, heavy sags long.
     const a = (l < 0 ? -l : l) + (r < 0 ? -r : r); this.ef += (a - this.ef) * 0.02; this.es += (a - this.es) * 0.0004; if (this.cool > 0) this.cool--;
-    if (q.drag > 0.005 && this.cool <= 0 && this.ef > this.es * 1.7 + 0.008) { this.dip = Math.max(this.dip, q.drag); this.cool = 0.09 * SR; }
-    this.dip *= Math.exp(-1 / ((0.06 + q.weight * q.weight * 1.6) * SR));
-    if (--this.rc <= 0) { this.rc = (0.05 + Math.random() * 0.3) * SR; this.rt = Math.random() * 2 - 1; } this.rw += (this.rt - this.rw) * 0.00015; this.wp += 0.55 / SR; if (this.wp > 1) this.wp -= 1;
-    const base = 96, behind = this.lag - base, room = Math.max(0, 1 - behind / (SR * (0.035 + 0.2 * q.drag))), spd = 1 - this.dip * 0.5 * room - q.drag * 0.02 * (1 + this.rw) + (1 - this.dip * room) * Math.min(0.14, behind / SR * 3.5);
-    this.lag = clamp(this.lag + 1 - spd, base, N - 4096); const pos = this.w - this.lag - q.drag * 22 * (1 + Math.sin(TAU * this.wp)) + N * 2;
+    const base = 96, behind = this.lag - base, wn = TAU * (5 - q.weight * 3.5);
+    if (q.drag > 0.005 && this.cool <= 0 && this.ef > this.es * 1.7 + 0.008) { const st = Math.min(1, 0.35 + 0.8 * (this.ef / (this.es * 1.7 + 0.008) - 1)), room = Math.max(0, 1 - behind / (0.3 * SR));
+      this.sv -= q.drag * 0.66 * st * (0.7 + 0.6 * Math.random()) * wn * room; this.cool = 0.09 * SR; }
+    if (--this.rc <= 0) { this.rc = (0.05 + Math.random() * 0.3) * SR; this.rt = Math.random() * 2 - 1; } this.rw += (this.rt - this.rw) * 0.00015;
+    this.wp += (0.55 + 0.2 * this.rw) / SR; if (this.wp > 1) this.wp -= 1; this.fp += (6.3 + 1.4 * this.rw) / SR; if (this.fp > 1) this.fp -= 1;
+    const target = 1 + Math.min(0.14, behind / SR * 3.5) + q.drag * (0.012 * this.rw + 0.0015 * Math.sin(TAU * this.fp));
+    this.sv += ((target - this.spd) * wn * wn - wn * this.sv) / SR; this.spd += this.sv / SR; this.dip = clamp(1 - this.spd, 0, 1);
+    this.lag = clamp(this.lag + 1 - this.spd, base, N - 4096); const pos = this.w - this.lag - q.drag * 22 * (1 + Math.sin(TAU * this.wp)) + N * 2;
     let yl = this.rd(this.L, pos), yr = this.rd(this.R, pos);
     if (q.dbl > 0.005) { const p2 = pos - (0.002 + q.lag * 0.06) * SR - 60 * (1 + this.rw) * (0.3 + q.lag), sl = this.rd(this.L, p2), sr = this.rd(this.R, p2), k = q.dbl * 0.9; yl = yl * (1 - k * 0.25) + sr * k; yr = yr * (1 - k * 0.25) + sl * k; }
     this.lpl += (yl - this.lpl) * 0.72; this.lpr += (yr - this.lpr) * 0.72; yl = this.lpl; yr = this.lpr; this.w = (this.w + 1) & (N - 1);

@@ -1,0 +1,175 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # lets the publish job put up the "latest" download and numbered releases
+
+concurrency:
+  group: mica-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the WebView2 SDK (the plugin window is a web view)
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP\webview2"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Invoke-WebRequest -Uri "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.1901.177" -OutFile "$dir\webview2.zip"
+          Expand-Archive -Path "$dir\webview2.zip" -DestinationPath "$dir\Microsoft.Web.WebView2.1.0.1901.177" -Force
+          if (-not (Test-Path "$dir\Microsoft.Web.WebView2.1.0.1901.177\build\native\include\WebView2.h")) { throw "WebView2 SDK did not unpack as expected" }
+          "WEBVIEW2_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Configure (fetches JUCE 8.0.4)
+        shell: pwsh
+        run: cmake -S . -B build -A x64 "-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$env:WEBVIEW2_DIR"
+      - name: Check the engine against the page's, sample by sample
+        shell: bash
+        run: |
+          cmake --build build --config Release --target mica_engine_check
+          node tools/engine_check.js write "$RUNNER_TEMP/scenes"
+          ./build/Release/mica_engine_check.exe "$RUNNER_TEMP/scenes"
+          node tools/engine_check.js compare "$RUNNER_TEMP/scenes"
+      - name: Build standalone app and VST3
+        run: cmake --build build --config Release --target Mica_Standalone Mica_VST3 --parallel
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/mica
+          cp build/Mica_artefacts/Release/Standalone/mica.exe dist/mica/
+          cp -r build/Mica_artefacts/Release/VST3/mica.vst3 dist/mica/
+          cp README.md dist/mica/README.md
+          cp docs/mica-quick-start.pdf dist/mica/
+          cd dist && 7z a -tzip ../mica-windows.zip mica > /dev/null
+          cd mica && 7z a -tzip ../../mica-Standalone-Windows.zip mica.exe README.md mica-quick-start.pdf > /dev/null && 7z a -tzip ../../mica-VST3-Windows.zip mica.vst3 README.md mica-quick-start.pdf > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mica-windows
+          path: mica-*.zip
+          retention-days: 30
+
+  linux:
+    runs-on: ubuntu-22.04   # an older system library, so the build also runs on newer distributions
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build pkg-config libasound2-dev libjack-jackd2-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype6-dev libfontconfig1-dev libgl1-mesa-dev libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+      - name: Configure (fetches JUCE 8.0.4)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Check the parameter list, and the engine against the page's, sample by sample
+        run: |
+          node tools/gen_params.js --check
+          cmake --build build --target mica_engine_check
+          node tools/engine_check.js write /tmp/scenes
+          ./build/mica_engine_check /tmp/scenes
+          node tools/engine_check.js compare /tmp/scenes
+      - name: Check the parameter map against the page's controls, and the processor with no window
+        run: |
+          cmake --build build --target mica_map_check mica_plugin_check
+          ./build/mica_map_check tools/map_cases.txt
+          xvfb-run -a ./build/mica_plugin_check
+      - name: Build standalone app and VST3
+        run: cmake --build build --target Mica_Standalone Mica_VST3 --parallel
+      - name: Package
+        run: |
+          mkdir -p dist/mica
+          cp build/Mica_artefacts/Release/Standalone/mica dist/mica/
+          cp -r build/Mica_artefacts/Release/VST3/mica.vst3 dist/mica/
+          cp README.md dist/mica/README.md
+          cp docs/mica-quick-start.pdf dist/mica/
+          tar -C dist -czf mica-linux-x86_64.tar.gz mica
+          tar -C dist/mica -czf mica-Standalone-Linux.tar.gz mica README.md mica-quick-start.pdf
+          tar -C dist/mica -czf mica-VST3-Linux.tar.gz mica.vst3 README.md mica-quick-start.pdf
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mica-linux
+          path: mica-*.tar.gz
+          retention-days: 30
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (fetches JUCE 8.0.4)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+      - name: Check the engine against the page's, sample by sample
+        run: |
+          cmake --build build --target mica_engine_check
+          node tools/engine_check.js write /tmp/scenes
+          ./build/mica_engine_check /tmp/scenes
+          node tools/engine_check.js compare /tmp/scenes
+      - name: Build standalone app, VST3 and Audio Unit
+        run: cmake --build build --target Mica_Standalone Mica_VST3 Mica_AU --parallel
+      - name: Package
+        run: |
+          mkdir -p dist/mica
+          cp -R build/Mica_artefacts/Release/Standalone/mica.app dist/mica/
+          cp -R build/Mica_artefacts/Release/VST3/mica.vst3 dist/mica/
+          cp -R build/Mica_artefacts/Release/AU/mica.component dist/mica/
+          cp README.md dist/mica/README.md
+          cp docs/mica-quick-start.pdf dist/mica/
+          # not signed with an Apple developer certificate: sign for this machine only, so the bundles are at least intact
+          codesign --force --deep -s - dist/mica/mica.app dist/mica/mica.vst3 dist/mica/mica.component
+          lipo -archs dist/mica/mica.app/Contents/MacOS/mica
+          ditto -c -k --keepParent dist/mica mica-macos.zip
+          # the same three bundles one at a time, small enough for the store's upload limit
+          XZ_OPT=-9e tar -C dist/mica -cJf mica-macOS-Standalone.tar.xz mica.app README.md mica-quick-start.pdf
+          XZ_OPT=-9e tar -C dist/mica -cJf mica-macOS-VST3.tar.xz mica.vst3 README.md mica-quick-start.pdf
+          XZ_OPT=-9e tar -C dist/mica -cJf mica-macOS-AudioUnit.tar.xz mica.component README.md mica-quick-start.pdf
+      # the same checks a DAW runs when it scans: Apple's Audio Unit validator, and pluginval on the VST3 and the Audio Unit
+      - name: Validate the plugins as a host would
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components ~/Library/Audio/Plug-Ins/VST3
+          cp -R dist/mica/mica.component ~/Library/Audio/Plug-Ins/Components/
+          cp -R dist/mica/mica.vst3 ~/Library/Audio/Plug-Ins/VST3/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 3
+          auval -v aumu Mica Dptn | tail -30
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --timeout-ms 120000 --validate-in-process --validate ~/Library/Audio/Plug-Ins/VST3/mica.vst3
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --timeout-ms 120000 --validate-in-process --validate ~/Library/Audio/Plug-Ins/Components/mica.component
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mica-macos
+          path: |
+            mica-macos.zip
+            mica-macOS-*.tar.xz
+          retention-days: 30
+
+  # Every push to main refreshes the "latest" download. When the version in CMakeLists.txt is one that has no release yet,
+  # a numbered release is made for it too, with the notes in docs/releases/.
+  publish:
+    needs: [windows, linux, macos]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest out/* --prerelease --target "$GITHUB_SHA" --title "mica, latest build" --notes "Built from the newest commit on main. Numbered releases are the ones to keep."
+          ver=$(sed -n 's/^set(MICA_VERSION "\([^"]*\)".*/\1/p' CMakeLists.txt)
+          if [ -n "$ver" ] && ! gh release view "v$ver" > /dev/null 2>&1; then
+            notes="docs/releases/v$ver.md"
+            if [ -f "$notes" ]; then gh release create "v$ver" out/* --target "$GITHUB_SHA" --title "mica $ver" --notes-file "$notes"
+            else gh release create "v$ver" out/* --target "$GITHUB_SHA" --title "mica $ver" --generate-notes; fi
+          fi
