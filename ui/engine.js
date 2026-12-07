@@ -37,6 +37,13 @@ const ALT = [null,
 // The drive: a pentode pushed past its grid, after the valve distortion boxes. The top half rounds over early, the bottom half
 // holds on and then flattens, so it makes even and odd harmonics together and thickens before it breaks up. d is 0 to 1.
 function pent(x, d) { const g = 1 + d * d * 28, u = x * g * 2.2; const y = u > 0 ? u / (1 + 0.85 * u) : ft(u * 0.75) * 1.25; return y * 0.42 / Math.sqrt(g); }
+// A four-stage ladder in the diode style: the feedback is solved without a delay, the drive into the first stage clips harder
+// one way than the other, and resonance stops short of a scream. Low pass (four stages), band pass and high pass.
+class Diode { constructor() { this.s1 = 0; this.s2 = 0; this.s3 = 0; this.s4 = 0; this.G = 0.1; this.k = 0; }
+  set(f, res) { const g = Math.tan(Math.PI * clamp(f, 16, SR * 0.45) / SR); this.G = g / (1 + g); this.k = res * res * 3.85; }
+  tick(x, md) { const G = this.G, h = 1 - G, k = this.k, S = h * (G * G * G * this.s1 + G * G * this.s2 + G * this.s3 + this.s4); let u = (x * (1 + k * 0.45) - k * S) / (1 + k * G * G * G * G); u = u >= 0 ? ft(u) : ft(u * 1.35) / 1.35;
+    let v = (u - this.s1) * G; const y1 = v + this.s1; this.s1 = y1 + v; v = (y1 - this.s2) * G; const y2 = v + this.s2; this.s2 = y2 + v; v = (y2 - this.s3) * G; const y3 = v + this.s3; this.s3 = y3 + v; v = (y3 - this.s4) * G; const y4 = v + this.s4; this.s4 = y4 + v;
+    return md === 0 ? y4 : md === 1 ? (y1 - y2) * 4 / (1 + k * 0.55) : (u - 2 * y1 + y2) / (1 + k * 0.25); } }
 // an op-amp stage running into its supply rails: straight, then abruptly flat, a little lower on the negative side
 function rail(x) { const p = x > 0 ? x : -x * 1.09, p2 = p * p, y = p / Math.pow(1 + p2 * p2 * p2, 1 / 6); return x > 0 ? y : -y / 1.09; }
 
@@ -146,52 +153,58 @@ class Lfo { constructor() { this.p = 0; this.h0 = 0; this.h1 = Math.random() * 2
 class Voice {
   constructor() { this.on = false; this.gate = false; this.seq = false; this.note = -1; this.age = 0; this.f = 0; this.ph = new Float32Array(5); this.inc = new Float32Array(5); this.env = 0; this.st = 0; this.mip = 0; this.vel = 0; this.hold = 1;
     this.bi = new Int16Array(NB); this.c1 = new Float32Array(NB); this.c2 = new Float32Array(NB); this.y1 = new Float32Array(NB); this.y2 = new Float32Array(NB); this.bg = new Float32Array(NB); this.bt = new Float32Array(NB); this.sw = new Float32Array(NB); this.bn = 0; this.burst = 0; this.bLen = 1;
-    this.flt = new SVF(); this.fR = new SVF(); this.lp = 0; this.dcl = 0; this.dcr = 0; }
-  start(n, vel, P, spec, serial, seq) { this.on = true; this.gate = true; this.seq = seq; this.note = n; this.age = serial; this.vel = vel; this.f = 440 * Math.pow(2, (n - 69) / 12); this.st = 0; this.hold = 1;
+    this.flt = new Diode(); this.fR = new Diode(); this.lp = 0; this.dcl = 0; this.dcr = 0; }
+  start(n, vel, P, spec, serial, seq, md4) { this.on = true; this.gate = true; this.seq = seq; this.note = n; this.age = serial; this.vel = vel; this.f = 440 * Math.pow(2, (n - 69) / 12); this.st = 0; this.hold = 1;
     const mk = Math.floor(0.45 * SR / this.f); this.mip = MIP.length - 1; for (let i = 0; i < MIP.length; i++) if (MIP[i] <= mk) { this.mip = i; break; }
     for (let u = 0; u < 5; u++) this.ph[u] = Math.random();
     // the bells: the loudest partials of the spectrum as it stands, each a resonator; stretch pulls them off the harmonic series
     const idx = Array.from({ length: NP }, (_, k) => k).sort((a, b) => spec[b] - spec[a]).slice(0, NB).sort((a, b) => a - b); this.bn = 0;
-    for (const k of idx) { const fr = this.f * Math.pow(k + 1, 1 + P.stretch); if (fr > 0.45 * SR || spec[k] < 1e-4) continue; const tau = Math.max(0.02, P.ring * Math.pow(k + 1, -0.55)), r = Math.exp(-1 / (tau * SR)), w = TAU * fr / SR, i = this.bn++;
+    for (const k of idx) { const fr = this.f * Math.pow(k + 1, 1 + P.stretch + md4 * 0.3); if (fr > 0.45 * SR || spec[k] < 1e-4) continue; const tau = Math.max(0.02, P.ring * Math.pow(k + 1, -0.55)), r = Math.exp(-1 / (tau * SR)), w = TAU * fr / SR, i = this.bn++;
       this.bi[i] = k; this.c1[i] = 2 * r * Math.cos(w); this.c2[i] = r * r; this.y1[i] = 0; this.y2[i] = 0; this.sw[i] = Math.sin(w); this.bg[i] = this.bt[i] = spec[k] * this.sw[i] * 0.12; }
     this.burst = (0.004 + 0.012 * (1 - P.hit)) * SR; this.bLen = this.burst; }
 }
 
 class Nacre extends AudioWorkletProcessor {
   constructor() { super(); this.P = null; this.T = new Float32Array(NF * NP); this.v = []; for (let i = 0; i < MAXV; i++) this.v.push(new Voice()); this.serial = 0;
-    this.tape = new Tape(); this.taps = new Taps(); this.room = new Room(); this.sq = new Squash(); this.l1 = new Lfo(); this.l2 = new Lfo(); this.m1 = 0;
+    this.tape = new Tape(); this.taps = new Taps(); this.room = new Room(); this.sq = new Squash(); this.l1 = new Lfo(); this.l2 = new Lfo(); this.m1 = 0; this.md = new Float32Array(8); this.tq = {};
     this.spec = new Float32Array(NP); this.tmp = new Float32Array(NP); this.re = new Float32Array(TS); this.im = new Float32Array(TS);
     this.A = MIP.map(() => new Float32Array(TS + 1)); this.B = MIP.map(() => new Float32Array(TS + 1)); this.have = new Uint8Array(MIP.length); this.used = new Uint8Array(MIP.length); this.t = HOP; this.scan = 0; this.aph = new Float32Array(4); this.pos = 0;
     this.sph = 0; this.si = -1; this.node = -1; this.gateLeft = 0; this.stepLen = SR / 8; this.sinceStep = 0; this.tr = 0; this.tickAcc = 0; this.sinceTick = 9; this.wasRun = 0;
     this.vz = 0; this.rms = 0; this.q = [];
     this.port.onmessage = e => { const d = e.data; if (d.type === 'P') this.P = d.P; else if (d.type === 'T') this.T.set(d.T); else this.q.push(d); }; }
-  spectrum() { const P = this.P, dt = HOP / SR; this.scan += P.scanRate * dt; this.scan -= Math.floor(this.scan); const L = P.lfo1, md = L.on ? this.m1 * L.depth : 0;
-    this.pos = clamp(P.pos + P.scanDepth * 0.5 * Math.sin(TAU * this.scan) + (L.dest === 1 ? md * 0.5 : 0), 0, 1); const x = this.pos * (NF - 1), j = Math.min(NF - 2, Math.floor(x)), f = x - j, T = this.T, m = this.spec, o = j * NP;
+  spectrum() { const P = this.P, dt = HOP / SR; this.scan += P.scanRate * dt; this.scan -= Math.floor(this.scan); const md = this.md;
+    this.pos = clamp(P.pos + P.scanDepth * 0.5 * Math.sin(TAU * this.scan) + md[0] * 0.5, 0, 1); const x = this.pos * (NF - 1), j = Math.min(NF - 2, Math.floor(x)), f = x - j, T = this.T, m = this.spec, o = j * NP;
     for (let k = 0; k < NP; k++) m[k] = T[o + k] * (1 - f) + T[o + NP + k] * f;
     for (let s = 0; s < 4; s++) { const a = P.alt[s]; if (!a || !a.t || a.a < 0.005) continue; this.aph[s] += a.r * a.r * 6 * dt; this.aph[s] -= Math.floor(this.aph[s]);
-      ALT[a.t](m, clamp(a.a + (L.dest === 3 ? md * 0.5 : 0), 0, 1), clamp(a.p + (a.r > 0.005 ? 0.4 * Math.sin(TAU * this.aph[s]) : 0), 0, 1), this.tmp); }
+      ALT[a.t](m, clamp(a.a + md[3] * 0.5, 0, 1), clamp(a.p + (a.r > 0.005 ? 0.4 * Math.sin(TAU * this.aph[s]) : 0), 0, 1), this.tmp); }
     let e = 0; for (let k = 0; k < NP; k++) { if (!(m[k] >= 0)) m[k] = 0; e += m[k] * m[k]; } const g = Math.pow(1 / (Math.sqrt(e) + 0.02), 0.75) * 0.5; for (let k = 0; k < NP; k++) m[k] *= g; }
-  table(mi, dst) { const K = MIP[mi], re = this.re, im = this.im, m = this.spec, br = this.P.breath; re.fill(0); im.fill(0);
+  table(mi, dst) { const K = MIP[mi], re = this.re, im = this.im, m = this.spec, br = clamp(this.P.breath + this.md[5], 0, 1); re.fill(0); im.fill(0);
     for (let k = 0; k < K; k++) { const a = m[k] * 0.5; if (a < 1e-6) continue; const ph = PH0[k] + br * Math.random() * TAU, s = Math.sin(ph), c = Math.cos(ph); re[k + 1] = a * s; im[k + 1] = -a * c; re[TS - k - 1] = a * s; im[TS - k - 1] = a * c; }
     ifft(re, im); dst.set(re); dst[TS] = re[0]; }
   update() { this.spectrum(); const used = this.used; used.fill(0); for (const v of this.v) if (v.on) used[v.mip] = 1;
     for (let i = 0; i < MIP.length; i++) { if (!used[i]) { this.have[i] = 0; continue; } const t = this.A[i]; this.A[i] = this.B[i]; this.B[i] = t; this.table(i, this.B[i]); if (!this.have[i]) { this.A[i].set(this.B[i]); this.have[i] = 1; } }
     for (const v of this.v) if (v.on) for (let i = 0; i < v.bn; i++) v.bt[i] = this.spec[v.bi[i]] * v.sw[i] * 0.12; }
   noteOn(n, vel, seq) { const P = this.P; let v = this.v.find(x => x.on && x.note === n && x.seq === !!seq) || this.v.find(x => !x.on); if (!v) { v = this.v[0]; for (const x of this.v) if (x.age < v.age) v = x; }
-    v.start(n, vel, P, this.spec, ++this.serial, !!seq); this.coef(v);
+    v.start(n, vel, P, this.spec, ++this.serial, !!seq, this.md[4]); this.coef(v);
     if (!this.have[v.mip]) { this.table(v.mip, this.B[v.mip]); this.A[v.mip].set(this.B[v.mip]); this.have[v.mip] = 1; } }
-  coef(v) { const P = this.P, F = P.flt, L = P.lfo1, md = L.on ? this.m1 * L.depth : 0, nu = 1 + Math.round(P.uni * 4), det = P.uni * 0.012, pm = L.dest === 4 ? Math.pow(2, md / 12) : 1;
+  coef(v) { const P = this.P, F = P.flt, md = this.md, nu = 1 + Math.round(P.uni * 4), det = P.uni * 0.012, pm = Math.pow(2, md[2] * 7 / 12);
     for (let u = 0; u < nu; u++) v.inc[u] = v.f * pm * (1 + (nu > 1 ? det * (u - (nu - 1) / 2) / ((nu - 1) / 2) : 0)) / SR * TS;
-    const c = F.cut * Math.pow(v.f / 261.6, 0.3) * Math.pow(2, F.depth * 5 * (v.env - 0.5) + (L.dest === 2 ? md * 3 : 0)), q = 0.6 + F.res * F.res * 14; v.flt.set(c, q); v.fR.set(c, q); }
+    const c = F.cut * Math.pow(v.f / 261.6, 0.3) * Math.pow(2, F.depth * 5 * (v.env - 0.5) + md[1] * 3); v.flt.set(c, F.res); v.fR.set(c, F.res); }
   step() { const S = this.P.seq; this.stepLen = clamp(this.sinceStep, SR / 200, SR * 4); this.sinceStep = 0; for (const v of this.v) if (v.on && v.seq) v.gate = false;
-    const path = S.path; if (!path || !path.length) return; this.si = (this.si + 1) % path.length; const nd = path[this.si]; this.node = nd; if (!S.act[nd]) return;
-    const sc = SCALES[S.scale] || SCALES[0], dg = S.notes[nd] | 0, n = S.root + this.tr + sc[dg % sc.length] + 12 * Math.floor(dg / sc.length); this.noteOn(clamp(n, 12, 108), 0.85, true); this.gateLeft = Math.max(CT, this.stepLen * S.gate); }
+    // whatever arrives from the page is checked here: a bad path, note or scale must never stall or break the sound
+    this.nSteps = (this.nSteps | 0) + 1; const path = S.path, n = path && path.length ? Math.min(64, path.length) : 0; if (!n) { this.node = -1; return; } this.si = (this.si + 1) % n; if (!(this.si >= 0)) this.si = 0;
+    const nd = clamp(path[this.si] | 0, 0, 15); this.node = nd; if (!S.act || !S.act[nd]) return;
+    const sc = SCALES[S.scale | 0] || SCALES[0], dg = clamp((S.notes && S.notes[nd]) | 0, 0, 48), nt = (S.root | 0) + this.tr + sc[dg % sc.length] + 12 * Math.floor(dg / sc.length);
+    this.noteOn(clamp(nt, 12, 108), 0.85, true); this.gateLeft = Math.max(CT, this.stepLen * clamp(+S.gate || 0.5, 0.02, 1)); }
   control() { const P = this.P, dt = CT / SR, A = P.lfo1, B = P.lfo2, S = P.seq; let r1 = A.rate, s1 = A.shape;
     if (B.on) { const v2 = this.l2.second(B.rate, B.shape, dt) * B.depth; if (B.mode !== 1) r1 *= Math.pow(2, v2 * 2.5); if (B.mode !== 0) s1 = clamp(s1 + v2 * 0.3, 0, 1); }
-    this.m1 = A.on ? this.l1.main(r1, s1, dt) : 0; const ev = A.on ? this.l1.ev : 0;
+    this.m1 = A.on ? this.l1.main(r1, s1, dt) : 0; const ev = A.on ? this.l1.ev : 0, v2 = B.on ? this.l2.v : 0, M = P.mm;
+    // the matrix: each LFO, by its depth in each column, summed. position, cutoff, pitch, alterants, stretch, breath, bells, drag
+    for (let d = 0; d < 8; d++) this.md[d] = this.m1 * M[0][d] + v2 * M[1][d];
+    Object.assign(this.tq, P.fx.tape); this.tq.drag = clamp(this.tq.drag + this.md[7], 0, 1);
     // the clock: tempo, the LFO itself, tempo times or divided by the LFO, or an outside clock
     this.sinceStep += CT; this.sinceTick += dt;
-    if (S.run) { if (!this.wasRun) { this.si = -1; this.sph = 1; } const base = S.bpm / 60 * 4 * S.rate, u = (this.m1 + 1) / 2; let n = 0;
+    if (S.run) { if (!this.wasRun) { this.si = -1; this.sph = 1; } const base = clamp(+S.bpm || 110, 20, 400) / 60 * 4 * clamp(+S.rate || 1, 0.125, 8), u = clamp((this.m1 + 1) / 2, 0, 1); let n = 0;
       if (S.clock === 1 && A.on) n = ev; else if (S.clock === 4 && this.sinceTick < 1) { while (this.tickAcc >= 1) { this.tickAcc -= 1; n++; } }
       else { const f = S.clock === 2 && A.on ? base * (1 + 3 * u) : S.clock === 3 && A.on ? base / (1 + 3 * u) : base; this.sph += f * dt; if (this.sph >= 1) { this.sph -= 1; n = 1; } }
       if (n) this.step(); } else if (this.wasRun) { for (const v of this.v) if (v.seq) v.gate = false; this.node = -1; }
@@ -199,8 +212,8 @@ class Nacre extends AudioWorkletProcessor {
     for (const v of this.v) if (v.on) this.coef(v); }
   process(inputs, outputs) { const L = outputs[0][0], R = outputs[0][1] || L, n = L.length, P = this.P; if (!P) return true;
     for (const d of this.q) { if (d.type === 'on') this.noteOn(d.n, d.v, false); else if (d.type === 'off') { for (const v of this.v) if (v.on && !v.seq && v.note === d.n) v.gate = false; } else if (d.type === 'panic') { for (const v of this.v) { v.on = false; v.gate = false; } }
-      else if (d.type === 'tr') this.tr = d.n; else if (d.type === 'tick') { this.tickAcc += P.seq.rate / 6; this.sinceTick = 0; } } this.q.length = 0;
-    const aK = 1 / (Math.max(0.001, P.atk) * SR), dK = Math.exp(-1 / (Math.max(0.005, P.dec) * SR * 0.35)), rK = Math.exp(-1 / (Math.max(0.005, P.rel) * SR * 0.35)), nu = 1 + Math.round(P.uni * 4), ug = 1 / Math.sqrt(nu), F = P.flt, drv = F.drive, post = F.post, X = P.fx;
+      else if (d.type === 'tr') this.tr = clamp(d.n | 0, -48, 48); else if (d.type === 'rs') { this.si = -1; this.sph = 1; } else if (d.type === 'tick') { this.tickAcc = Math.min(8, this.tickAcc + clamp(+P.seq.rate || 1, 0.125, 8) / 6); this.sinceTick = 0; } } this.q.length = 0;
+    const aK = 1 / (Math.max(0.001, P.atk) * SR), dK = Math.exp(-1 / (Math.max(0.005, P.dec) * SR * 0.35)), rK = Math.exp(-1 / (Math.max(0.005, P.rel) * SR * 0.35)), nu = 1 + Math.round(P.uni * 4), ug = 1 / Math.sqrt(nu), F = P.flt, drv = F.drive, post = F.post, ft_ = F.type | 0, X = P.fx, bl = clamp(P.bell * (1 + this.md[6]), 0, 1.5);
     let act = 0, sum = 0;
     for (let s = 0; s < n; s++) { if ((s & (CT - 1)) === 0) this.control(); if (this.t >= HOP) { this.t = 0; this.update(); }
       const x = this.t / HOP; this.t++; let l = 0, r = 0;
@@ -209,15 +222,15 @@ class Nacre extends AudioWorkletProcessor {
         const A = this.A[v.mip], B = this.B[v.mip]; let ol = 0, or = 0;
         if (P.part > 0.001) for (let u = 0; u < nu; u++) { let p = v.ph[u] + v.inc[u]; if (p >= TS) p -= TS; v.ph[u] = p; const i = p | 0, f = p - i, a = A[i] + (A[i + 1] - A[i]) * f, b = B[i] + (B[i + 1] - B[i]) * f, o = a + (b - a) * x, pan = nu > 1 ? u / (nu - 1) : 0.5; ol += o * (1 - pan * 0.8); or += o * (0.2 + pan * 0.8); }
         const pg = P.part * v.env * ug * (0.4 + 0.6 * v.vel) * 0.7; ol *= pg; or *= pg;
-        if (P.bell > 0.001 && v.bn) { let ex = 0; if (v.burst > 0) { const w = v.burst / v.bLen; ex = (Math.random() * 2 - 1) * w * w * (0.3 + 0.7 * v.vel) * (0.5 + P.hit); v.burst--; } if (P.bow > 0.001 && v.gate) ex += (Math.random() * 2 - 1) * P.bow * 0.05 * v.env;
+        if (bl > 0.001 && v.bn) { let ex = 0; if (v.burst > 0) { const w = v.burst / v.bLen; ex = (Math.random() * 2 - 1) * w * w * (0.3 + 0.7 * v.vel) * (0.5 + P.hit); v.burst--; } if (P.bow > 0.001 && v.gate) ex += (Math.random() * 2 - 1) * P.bow * 0.05 * v.env;
           v.lp += (ex - v.lp) * (0.15 + 0.85 * P.hit); ex = v.lp; let b = 0; for (let i = 0; i < v.bn; i++) { const g = v.bg[i] += (v.bt[i] - v.bg[i]) * 0.002, y = v.c1[i] * v.y1[i] - v.c2[i] * v.y2[i] + ex * g; v.y2[i] = v.y1[i]; v.y1[i] = y; b += y; }
-          b *= P.bell * v.hold * 0.9; ol += b; or += b; }
+          b *= bl * v.hold * 0.9; ol += b; or += b; }
         if (drv > 0.005 && !post) { ol = pent(ol, drv); or = pent(or, drv); }
-        ol = v.flt.tick(ol); or = v.fR.tick(or);
+        ol = v.flt.tick(ol, ft_); or = v.fR.tick(or, ft_);
         if (drv > 0.005) { if (post) { ol = pent(ol, drv); or = pent(or, drv); } v.dcl += (ol - v.dcl) * 0.003; v.dcr += (or - v.dcr) * 0.003; ol -= v.dcl; or -= v.dcr; }
         l += ol; r += or; act++;
         if (!v.gate && v.env < 1e-4 && v.hold < 1e-4) v.on = false; }
-      if (X.tape.on) { this.tape.tick(l, r, X.tape); l = this.tape.l; r = this.tape.r; }
+      if (X.tape.on) { this.tape.tick(l, r, this.tq); l = this.tape.l; r = this.tape.r; }
       if (X.taps.on) { this.taps.tick(l, r, X.taps); l = this.taps.l; r = this.taps.r; }
       if (X.room.on) { this.room.tick(l, r, X.room); l = this.room.l; r = this.room.r; }
       if (X.comp.on) { this.sq.tick(l, r, X.comp); l = this.sq.l; r = this.sq.r; }

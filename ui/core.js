@@ -18,9 +18,17 @@ const ALTN = ['off', 'tilt', 'comb', 'shift', 'stretch', 'smear', 'odd · even',
 const ALTP = ['', 'dark ↔ bright', 'spacing', 'down ↔ up', 'squeeze ↔ spread', 'low ↔ high', 'odd ↔ even', 'threshold', 'fold point', 'vowel', 'block size', 'soft ↔ hard'];
 const FX0 = () => ({ tape: { on: 0, drag: 0.5, weight: 0.45, dbl: 0, lag: 0.3, pre: 0, mix: 1 }, taps: { on: 0, n: 8, len: 0.75, spread: 0.5, taper: 0.7, slurm: 0.2, fb: 0.25, width: 0.8, mix: 0.35 },
   room: { on: 1, size: 0.55, decay: 0.55, fog: 0.2, grain: 0, age: 0, mix: 0.25 }, comp: { on: 0, squish: 0.6, rel: 0.4, mix: 1 } });
-const SEQ0 = () => ({ run: 0, bpm: 110, clock: 0, rate: 1, len: 16, gate: 0.5, root: 48, scale: 3, path: [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12], notes: [0, 2, 4, 3, 5, 7, 4, 2, 6, 4, 9, 7, 5, 3, 2, 4], act: [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0] });
+const SEQ0 = () => ({ run: 0, bpm: 110, clock: 0, rate: 1, len: 16, gate: 0.5, root: 48, scale: 3, path: [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12], draw: [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12], notes: [0, 2, 4, 3, 5, 7, 4, 2, 6, 4, 9, 7, 5, 3, 2, 4], act: [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0] });
 const P0 = () => ({ pos: 0.3, scanRate: 0.15, scanDepth: 0.3, part: 0.8, bell: 0, breath: 0, bow: 0, uni: 0.3, stretch: 0, ring: 2.5, hit: 0.5, atk: 0.005, dec: 0.8, sus: 0.7, rel: 0.6, master: 0.8,
-  flt: { cut: 9000, res: 0.15, drive: 0, depth: 0, post: 0 }, alt: [0, 1, 2, 3].map(() => ({ t: 0, a: 0.5, p: 0.5, r: 0 })), fx: FX0(),
-  lfo1: { on: 0, rate: 1, shape: 0, dest: 1, depth: 0.5 }, lfo2: { on: 0, rate: 0.2, shape: 0, mode: 0, depth: 0.5 }, seq: SEQ0() });
+  flt: { cut: 9000, res: 0.15, drive: 0, depth: 0, post: 0, type: 0 }, mm: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]], alt: [0, 1, 2, 3].map(() => ({ t: 0, a: 0.5, p: 0.5, r: 0 })), fx: FX0(),
+  lfo1: { on: 0, rate: 1, shape: 0 }, lfo2: { on: 0, rate: 0.2, shape: 0, mode: 0, depth: 0.5 }, seq: SEQ0() });
+// The Strike ring is the whole envelope. Fully left: a click-fast attack and a short tail. Turning right the attack stays fast while decay
+// and release grow long; past the middle the attack lengthens too, the sustain rises and decay and release keep growing.
+function strikeEnv(r, x, y) { const c = (v, a, b) => v < a ? a : v > b ? b : v, a = c(r / 0.55, 0, 1), b = c((r - 0.55) / 0.45, 0, 1), len = Math.pow(2, -y * 2.5);
+  return { atk: c((0.0005 + 0.0015 * a) * Math.pow(1200, b * b) * Math.pow(2, x * 4), 0.0004, 6), dec: c(0.05 * Math.pow(70, a) * Math.pow(2.6, b) * len, 0.012, 14), rel: c(0.05 * Math.pow(60, a) * Math.pow(2.8, b) * len, 0.012, 14), sus: c(0.25 * a * a + 0.7 * b, 0, 0.95) }; }
+const MDEST = ['position', 'cutoff', 'pitch', 'alterants', 'stretch', 'breath', 'bells', 'drag'];
+// the line as drawn, fitted to the step count: every node if it is short enough, otherwise the same line sampled evenly
+function fitPath(draw, len) { const d = (draw || []).filter(n => n >= 0 && n < 16 && n === Math.floor(n)), L = Math.max(1, Math.min(32, len | 0)); if (!d.length) return [0];
+  return d.length <= L ? d.slice() : Array.from({ length: L }, (_, i) => d[L === 1 ? 0 : Math.round(i * (d.length - 1) / (L - 1))]); }
 const SCALEN = ['minor', 'major', 'dorian', 'minor 5', 'major 5', 'whole', 'all 12'], SCALEL = [7, 7, 7, 5, 5, 6, 12];
-if (typeof module !== 'undefined') module.exports = { TABLES, ALTN, ALTP, P0, FX0, SEQ0, SCALEN, SCALEL, NP, NF };
+if (typeof module !== 'undefined') module.exports = { TABLES, ALTN, ALTP, P0, FX0, SEQ0, SCALEN, SCALEL, MDEST, strikeEnv, fitPath, NP, NF };

@@ -2,7 +2,7 @@
 'use strict';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 let ctx = null, node = null, ti = 0, T = TABLES[0].make(), P = P0(), tool = 0, hold = false, octave = 0, lvl = 0;
-let G = { strike: { x: 0, y: 0, r: 0.5 }, scan: { x: 0, y: 0.4, r: 0.3 }, air: { x: 0, y: 0, r: 0.36 } };
+let G = { strike: { x: 0, y: 0, r: 0.45 }, scan: { x: 0, y: 0.4, r: 0.3 }, air: { x: 0, y: 0, r: 0.36 } };
 const O = new Float32Array(NF * NP), E = new Float32Array(NF * NP); let oLive = false, page = 0, tableName = 'Shell';
 const HP = {}, motion = {}; let armed = false, take = null, learnOn = false;   // HP: every control by name, as 0 to 1, for MIDI and presets
 let viz = { pos: 0.3, spec: null, rms: 0, active: 0 }, dirtyP = true, dirtyT = true, dirtyDraw = true, tSent = 0;
@@ -10,7 +10,7 @@ const held = new Set(), PAINT = [];
 
 function mkSlider(parent, o) {
   const row = document.createElement('div'); row.className = 'srow';
-  row.innerHTML = '<span class="lab">' + o.label + '</span><button class="sl grab" aria-label="' + o.label + '. Drag left and right."><span style="left:0;right:0;top:50%;height:1px;background:#2f4148"></span><span class="sf" style="left:0;top:50%;height:1px;background:#7fe0c8"></span><span class="sk" style="top:calc(50% - 6px);width:16px;height:12px;margin-left:-8px;border-radius:4px 5px 4px 6px;border:1.3px solid #9fb3b0;box-sizing:border-box;background:#1e2d32"></span></button><span class="num sv" style="font-size:19px;width:46px;text-align:right"></span>';
+  row.innerHTML = '<span class="lab">' + o.label + '</span><button class="sl grab" aria-label="' + o.label + '. Drag left and right."><span class="tr"></span><span class="sf"></span><span class="sk"></span></button><span class="num sv" style="font-size:19px;width:46px;text-align:right"></span>';
   parent.appendChild(row); const el = row.querySelector('.sl');
   const to01 = v => o.log ? Math.log(v / o.min) / Math.log(o.max / o.min) : (v - o.min) / (o.max - o.min), from01 = t => o.log ? o.min * Math.pow(o.max / o.min, t) : o.min + (o.max - o.min) * t;
   const paint = () => { const v = o.get(), t = clamp(to01(v), 0, 1), x = 'calc(8px + ' + t + ' * (100% - 16px))'; row.querySelector('.sk').style.left = x; row.querySelector('.sf').style.width = x; row.querySelector('.sv').textContent = o.fmt ? o.fmt(v) : Math.round(t * 100); if (o.name) row.querySelector('.lab').textContent = o.name(); };
@@ -25,8 +25,8 @@ function fit() { const s = Math.min(innerWidth / 1280, innerHeight / 830), st = 
 addEventListener('resize', fit); fit();
 
 // ---------- the dials become the engine's numbers ----------
-function touch() { const s = G.strike, c = G.scan, a = G.air, len = Math.pow(2, -s.y * 3);
-  P.atk = clamp(0.005 * Math.pow(2, s.x * 6), 0.001, 4); P.dec = clamp(0.8 * len, 0.02, 10); P.rel = clamp(0.6 * len, 0.02, 10); P.sus = s.y > 0 ? 0.7 * Math.pow(1 - s.y, 1.5) : 0.7; P.hit = s.r;
+function touch() { const s = G.strike, c = G.scan, a = G.air, e = strikeEnv(s.r, s.x, s.y);
+  P.atk = e.atk; P.dec = e.dec; P.rel = e.rel; P.sus = e.sus;
   P.scanRate = 0.02 * Math.pow(300, (c.x + 1) / 2); P.scanDepth = clamp((1 - c.y) / 2, 0, 1); P.pos = c.r;
   P.stretch = a.x * 0.35; P.fx.room.size = clamp(0.5 - a.y * 0.5, 0, 1); P.fx.room.on = a.r > 0.01 ? 1 : 0; P.fx.room.mix = a.r * 0.7;
   dirtyP = true; }
@@ -70,14 +70,14 @@ const px = (k, d) => X0 + Math.pow(k / (NP - 1), XP) * WW + d * SX, py = (d, m) 
 function drawTable() { const V = oLive ? E : T; go.setTransform(2, 0, 0, 2, 0, 0); go.clearRect(0, 0, VW, VH); go.lineJoin = 'round';
   for (let j = NF - 1; j >= 0; j -= 2) { const d = j / (NF - 1), o = j * NP; go.beginPath(); go.moveTo(px(0, d), py(d, 0));
     for (let k = 0; k < NP; k++) go.lineTo(px(k, d), py(d, V[o + k])); go.lineTo(px(NP - 1, d), py(d, 0)); go.closePath();
-    go.fillStyle = '#0a1013'; go.fill(); go.strokeStyle = 'rgba(190,214,208,' + (0.22 + 0.5 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
+    go.fillStyle = '#292239'; go.fill(); go.strokeStyle = 'rgba(232,228,246,' + (0.22 + 0.5 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
 function render() { if (dirtyDraw) { drawTable(); dirtyDraw = false; } g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); g2.drawImage(off, 0, 0); g2.setTransform(2, 0, 0, 2, 0, 0);
   const d = viz.pos, s = viz.spec; g2.strokeStyle = 'rgba(169,155,216,.8)'; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(px(0, d) - 10, py(d, 0)); g2.lineTo(px(NP - 1, d) + 10, py(d, 0)); g2.stroke();
   // rest position and the reach of the scan
-  const lo = clamp(P.pos - P.scanDepth / 2, 0, 1), hi = clamp(P.pos + P.scanDepth / 2, 0, 1), ex = px(NP - 1, 0) + 22; g2.strokeStyle = 'rgba(127,224,200,.55)'; g2.lineWidth = 2; g2.beginPath(); g2.moveTo(ex + lo * SX, py(lo, 0)); g2.lineTo(ex + hi * SX, py(hi, 0)); g2.stroke();
-  g2.fillStyle = '#7fe0c8'; g2.beginPath(); g2.arc(ex + d * SX, py(d, 0), 3.5, 0, 7); g2.fill();
+  const lo = clamp(P.pos - P.scanDepth / 2, 0, 1), hi = clamp(P.pos + P.scanDepth / 2, 0, 1), ex = px(NP - 1, 0) + 22; g2.strokeStyle = 'rgba(169,197,162,.55)'; g2.lineWidth = 2; g2.beginPath(); g2.moveTo(ex + lo * SX, py(lo, 0)); g2.lineTo(ex + hi * SX, py(hi, 0)); g2.stroke();
+  g2.fillStyle = '#a9c5a2'; g2.beginPath(); g2.arc(ex + d * SX, py(d, 0), 3.5, 0, 7); g2.fill();
   if (s) { g2.beginPath(); g2.moveTo(px(0, d), py(d, 0)); for (let k = 0; k < NP; k++) g2.lineTo(px(k, d), py(d, Math.min(1.6, s[k] * 4))); g2.lineTo(px(NP - 1, d), py(d, 0));
-    g2.fillStyle = 'rgba(127,224,200,' + (0.10 + 0.25 * Math.min(1, lvl * 5)).toFixed(2) + ')'; g2.fill(); g2.shadowColor = 'rgba(110,230,200,.9)'; g2.shadowBlur = 8; g2.strokeStyle = '#8fe9d2'; g2.lineWidth = 1.5; g2.stroke(); g2.shadowBlur = 0; }
+    g2.fillStyle = 'rgba(169,197,162,' + (0.10 + 0.25 * Math.min(1, lvl * 5)).toFixed(2) + ')'; g2.fill(); g2.shadowColor = 'rgba(160,205,160,.9)'; g2.shadowBlur = 8; g2.strokeStyle = '#c2d8ba'; g2.lineWidth = 1.5; g2.stroke(); g2.shadowBlur = 0; }
   $('rPos').textContent = Math.round(d * 100); }
 const TOOL = [
   { name: 'scan', icon: 'M4 18 L20 6 M14 6 H20 V12 M4 12 V18 H10', hint: 'drag up and down the table to choose where it is read' },
@@ -113,7 +113,7 @@ function heal(dt) { if (!oLive) return; const k = Math.exp(-dt / 1.1); let mx = 
 
 // ---------- three dials: a ball to roll and a ring to turn ----------
 const ORB = [
-  { id: 'strike', name: 'Strike', ax: 'attack', ay: 'length', ring: 'hardness' },
+  { id: 'strike', name: 'Strike', ax: 'attack trim', ay: 'length trim', ring: 'envelope' },
   { id: 'scan', name: 'Scan', ax: 'rate', ay: 'reach', ring: 'position' },
   { id: 'air', name: 'Air', ax: 'stretch', ay: 'room size', ring: 'room' }
 ];
@@ -128,7 +128,7 @@ function paintOrbs() { document.querySelectorAll('.orb').forEach((el, i) => { co
   el.querySelector('.hd').setAttribute('transform', 'rotate(' + (220 + o.r * 280).toFixed(1) + ')');
   el.querySelector('.ball').style.background = 'radial-gradient(circle at ' + (38 + o.x * 22) + '% ' + (30 + o.y * 22) + '%,#f4f8f4 0%,#b9c8c4 38%,#6f8b90 72%,#4a5f78 100%)';
   const d = el.querySelector('.dot'); d.style.left = (50 + o.x * 24) + '%'; d.style.top = (50 + o.y * 24) + '%';
-  el.parentNode.querySelector('.rv').textContent = ORB[i].ring + ' ' + Math.round(o.r * 100); }); }
+  el.parentNode.querySelector('.rv').textContent = (i === 0 ? (o.r < 0.12 ? 'click' : o.r < 0.4 ? 'pluck' : o.r < 0.6 ? 'long' : o.r < 0.82 ? 'swell' : 'pad') : ORB[i].ring) + ' ' + Math.round(o.r * 100); }); }
 let od = null;
 document.querySelectorAll('.orb').forEach((el, i) => { const o = () => G[ORB[i].id];
   const ringSet = e => { const r = el.getBoundingClientRect(), ux = (e.clientX - r.left) / r.width * 2 - 1, uy = (e.clientY - r.top) / r.height * 2 - 1, rel = ((Math.atan2(ux, -uy) * 180 / Math.PI) - 220 + 720) % 360; o().r = rel > 280 ? (rel > 320 ? 0 : 1) : rel / 280; };
@@ -141,7 +141,7 @@ document.querySelectorAll('.orb').forEach((el, i) => { const o = () => G[ORB[i].
   el.addEventListener('dblclick', () => { G[ORB[i].id] = Object.assign({}, ORB0[ORB[i].id]); touch(); paintOrbs(); }); });
 
 // ---------- voice and alterants ----------
-const VS = [['part', 'partials', 0, 1], ['bell', 'bells', 0, 1], ['bow', 'bow', 0, 1], ['breath', 'breath', 0, 1], ['ring', 'ring', 0.1, 10, 1, v => v < 1 ? v.toFixed(1) : Math.round(v)], ['uni', 'unison', 0, 1]];
+const VS = [['part', 'partials', 0, 1], ['bell', 'bells', 0, 1], ['hit', 'hardness', 0, 1], ['bow', 'bow', 0, 1], ['breath', 'breath', 0, 1], ['ring', 'ring', 0.1, 10, 1, v => v < 1 ? v.toFixed(1) : Math.round(v)], ['uni', 'unison', 0, 1]];
 for (const s of VS) mkSlider($('voiceS'), { id: s[0], label: s[1], min: s[2], max: s[3], log: !!s[4], fmt: s[5], def: P0()[s[0]], get: () => P[s[0]], set: v => { P[s[0]] = v; dirtyP = true; } });
 mkSlider($('volW'), { id: 'volume', label: 'vol', min: 0, max: 1, get: () => P.master, set: v => { P.master = v; dirtyP = true; } }); $('volW').querySelector('.lab').style.width = 'auto'; $('volW').querySelector('.sv').style.display = 'none';
 $('alts').innerHTML = [0, 1, 2, 3].map(i => '<div class="alt" data-i="' + i + '"><div class="hd"><button data-d="-1" aria-label="Previous kind">‹</button><b></b><button data-d="1" aria-label="Next kind">›</button></div><div class="ss"></div></div>').join('');
@@ -170,10 +170,14 @@ $('bQuiet').addEventListener('click', () => { if (node) node.port.postMessage({ 
 
 // ---------- filter: drag the curve ----------
 const FMIN = 40, FMAX = 18000, fx01 = f => Math.log(f / FMIN) / Math.log(FMAX / FMIN);
-function paintFilter() { const F = P.flt, q = 0.6 + F.res * F.res * 14, pts = []; let peak = 0;
-  for (let i = 0; i <= 80; i++) { const f = FMIN * Math.pow(FMAX / FMIN, i / 80), w = f / F.cut, m = 1 / Math.sqrt((1 - w * w) * (1 - w * w) + (w / q) * (w / q)), db = clamp(20 * Math.log10(m), -40, 26), y = 34 - db * 1.15; pts.push((i * 3).toFixed(1) + ' ' + clamp(y, 2, 66).toFixed(1)); }
+function paintFilter() { const F = P.flt, k = F.res * F.res * 3.85, md = F.type | 0, pts = [], mul = (a, b) => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
+  for (let i = 0; i <= 80; i++) { const f = FMIN * Math.pow(FMAX / FMIN, i / 80), w = f / F.cut, A = [1 / (1 + w * w), -w / (1 + w * w)], A2 = mul(A, A), A4 = mul(A2, A2), dm = (1 + k * A4[0]) * (1 + k * A4[0]) + k * A4[1] * k * A4[1];
+    const num = md === 0 ? A4 : md === 1 ? [(A[0] - A2[0]) * 4 / (1 + k * 0.55), (A[1] - A2[1]) * 4 / (1 + k * 0.55)] : [(1 - 2 * A[0] + A2[0]) / (1 + k * 0.25), (-2 * A[1] + A2[1]) / (1 + k * 0.25)];
+    const m = Math.sqrt((num[0] * num[0] + num[1] * num[1]) / dm) * (1 + k * 0.45), db = clamp(20 * Math.log10(m + 1e-6), -40, 26); pts.push((i * 3).toFixed(1) + ' ' + clamp(34 - db * 1.15, 2, 66).toFixed(1)); }
   $('fLine').setAttribute('d', 'M' + pts.join('L')); $('fFill').setAttribute('d', 'M0 64L' + pts.join('L') + 'L240 64Z'); $('fDot').setAttribute('cx', (fx01(F.cut) * 240).toFixed(1)); $('fDot').setAttribute('cy', (56 - F.res * 48).toFixed(1));
-  $('rFlt').textContent = (F.cut < 1000 ? Math.round(F.cut) + ' Hz' : (F.cut / 1000).toFixed(1) + ' kHz') + ' · res ' + Math.round(F.res * 100); $('bPost').textContent = F.post ? 'drive after' : 'drive before'; }
+  $('rFlt').textContent = (F.cut < 1000 ? Math.round(F.cut) + ' Hz' : (F.cut / 1000).toFixed(1) + ' kHz') + ' · ' + Math.round(F.res * 100); $('bPost').textContent = F.post ? 'drive after' : 'drive before';
+  document.querySelectorAll('#fType button').forEach((b, i) => b.setAttribute('aria-pressed', i === md)); }
+$('fType').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.flt.type = +b.dataset.i; dirtyP = true; paintFilter(); });
 (function () { const el = $('fsvg'); let dn = false; const drag = e => { const r = el.getBoundingClientRect(); P.flt.cut = FMIN * Math.pow(FMAX / FMIN, clamp((e.clientX - r.left) / r.width, 0, 1)); P.flt.res = clamp(1 - (e.clientY - r.top - 8) / (r.height - 16), 0, 1); dirtyP = true; paintFilter(); };
   el.addEventListener('pointerdown', e => { if (e.button) return; el.setPointerCapture(e.pointerId); dn = true; drag(e); }); el.addEventListener('pointermove', e => { if (dn) drag(e); }); el.addEventListener('pointerup', () => { dn = false; }); el.addEventListener('pointercancel', () => { dn = false; });
   el.addEventListener('dblclick', () => { P.flt.cut = 9000; P.flt.res = 0.15; dirtyP = true; paintFilter(); }); })();
@@ -202,14 +206,15 @@ PAINT.push(paintFx);
 // ---------- sequence page: sixteen nodes; drag across them to say what order they play in ----------
 const NS = 'http://www.w3.org/2000/svg', GP = 130, G0 = 85, NR = 36, NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'], SC = [[0, 2, 3, 5, 7, 8, 10], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 9, 10], [0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 4, 6, 8, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]];
 const nx = n => G0 + (n % 4) * GP, ny = n => G0 + (n >> 2) * GP, grid = $('grid'); let seqMode = 0, draw = null, tune = null;
-grid.innerHTML = '<path id="gBack" fill="none" stroke="#7fe0c8" stroke-opacity=".28" stroke-width="1.6" stroke-dasharray="3 7" stroke-linecap="round"/><path id="gPath" fill="none" stroke="#7fe0c8" stroke-opacity=".5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><path id="gNew" fill="none" stroke="#8fe9d2" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/><g id="gArr"></g>' +
-  Array.from({ length: 16 }, (_, n) => '<g class="nd" data-n="' + n + '"><circle class="ring" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + (NR + 7) + '" fill="none" stroke="#7fe0c8" stroke-width="2.5" opacity="0" filter="url(#glow)"/><circle class="body" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + NR + '" stroke="#a99bd8" stroke-width="1.6"/><text x="' + nx(n) + '" y="' + (ny(n) + 7) + '" text-anchor="middle" font-family="Newsreader,serif" font-style="italic" font-size="21" fill="#dde7e3" pointer-events="none"></text><text class="ord" x="' + (nx(n) + NR - 4) + '" y="' + (ny(n) - NR + 6) + '" text-anchor="middle" font-size="10" fill="#8ea2a2" pointer-events="none"></text></g>').join('');
+grid.innerHTML = '<text id="gHint" x="280" y="535" text-anchor="middle" font-size="10.5" letter-spacing=".7" fill="#b9adee"></text><text id="gHint2" x="280" y="550" text-anchor="middle" font-size="10.5" letter-spacing=".7" fill="#b9adee" opacity=".7"></text><path id="gBack" fill="none" stroke="#a9c5a2" stroke-opacity=".28" stroke-width="1.6" stroke-dasharray="3 7" stroke-linecap="round"/><path id="gPath" fill="none" stroke="#a9c5a2" stroke-opacity=".5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><path id="gNew" fill="none" stroke="#c2d8ba" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/><g id="gArr"></g>' +
+  Array.from({ length: 16 }, (_, n) => '<g class="nd" data-n="' + n + '"><circle class="ring" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + (NR + 7) + '" fill="none" stroke="#a9c5a2" stroke-width="2.5" opacity="0" filter="url(#glow)"/><circle class="body" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + NR + '" stroke="#a99bd8" stroke-width="1.6"/><text x="' + nx(n) + '" y="' + (ny(n) + 7) + '" text-anchor="middle" font-family="Newsreader,serif" font-style="italic" font-size="21" fill="#ffffff" pointer-events="none"></text><text class="ord" x="' + (nx(n) + NR - 4) + '" y="' + (ny(n) - NR + 6) + '" text-anchor="middle" font-size="10" fill="#c9c5da" pointer-events="none"></text><path class="car" d="M' + (nx(n) - 5) + ' ' + (ny(n) - 19) + 'l5 -6l5 6M' + (nx(n) - 5) + ' ' + (ny(n) + 19) + 'l5 6l5 -6" fill="none" stroke="#a9c5a2" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/></g>').join('');
 const noteOf = n => { const S = P.seq, sc = SC[S.scale], dg = S.notes[n] | 0, m = S.root + sc[dg % sc.length] + 12 * Math.floor(dg / sc.length); return NOTE[m % 12] + (Math.floor(m / 12) - 1); };
 const curve = list => list.length ? 'M' + list.map(n => nx(n) + ' ' + ny(n)).join('L') : '';
 function paintSeq() { const S = P.seq, first = {}; S.path.forEach((n, i) => { if (!(n in first)) first[n] = i + 1; });
-  document.querySelectorAll('.nd').forEach(g => { const n = +g.dataset.n; g.querySelector('.body').setAttribute('fill', S.act[n] ? '#5a1c30' : '#0d1518'); g.querySelector('.body').setAttribute('stroke-opacity', S.act[n] ? 1 : 0.45); const t = g.querySelectorAll('text'); t[0].textContent = noteOf(n); t[0].setAttribute('fill-opacity', S.act[n] ? 1 : 0.4); t[1].textContent = first[n] || ''; });
-  $('gPath').setAttribute('d', curve(S.path)); $('gBack').setAttribute('d', S.path.length > 2 ? curve([S.path[S.path.length - 1], S.path[0]]) : ''); let ar = ''; for (let i = 0; i < S.path.length - 1; i++) { const a = S.path[i], b = S.path[i + 1]; if (a === b) continue; const mx = (nx(a) + nx(b)) / 2, my = (ny(a) + ny(b)) / 2, an = Math.atan2(ny(b) - ny(a), nx(b) - nx(a)) * 180 / Math.PI; ar += '<path d="M-5 -4L4 0L-5 4" fill="none" stroke="#7fe0c8" stroke-opacity=".7" stroke-width="1.6" transform="translate(' + mx + ' ' + my + ') rotate(' + an + ')"/>'; } $('gArr').innerHTML = ar;
-  $('bRun').setAttribute('aria-pressed', !!S.run); $('bScale').textContent = SCALEN[S.scale]; document.querySelectorAll('#sRate button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === S.rate)); document.querySelectorAll('#sClock button').forEach((b, i) => b.setAttribute('aria-pressed', i === S.clock)); document.querySelectorAll('#sMode button').forEach((b, i) => b.setAttribute('aria-pressed', i === seqMode));
+  document.querySelectorAll('.nd').forEach(g => { const n = +g.dataset.n; g.querySelector('.body').setAttribute('fill', S.act[n] ? '#5a1c30' : '#2e2740'); g.querySelector('.body').setAttribute('stroke-opacity', S.act[n] ? 1 : 0.45); const t = g.querySelectorAll('text'); t[0].textContent = noteOf(n); t[0].setAttribute('fill-opacity', S.act[n] ? 1 : 0.4); t[1].textContent = first[n] || ''; });
+  $('gPath').setAttribute('d', curve(S.path)); $('gBack').setAttribute('d', S.path.length > 2 ? curve([S.path[S.path.length - 1], S.path[0]]) : ''); let ar = ''; for (let i = 0; i < S.path.length - 1; i++) { const a = S.path[i], b = S.path[i + 1]; if (a === b) continue; const mx = (nx(a) + nx(b)) / 2, my = (ny(a) + ny(b)) / 2, an = Math.atan2(ny(b) - ny(a), nx(b) - nx(a)) * 180 / Math.PI; ar += '<path d="M-5 -4L4 0L-5 4" fill="none" stroke="#a9c5a2" stroke-opacity=".7" stroke-width="1.6" transform="translate(' + mx + ' ' + my + ') rotate(' + an + ')"/>'; } $('gArr').innerHTML = ar;
+  $('bRun').setAttribute('aria-pressed', !!S.run); document.querySelectorAll('.car').forEach(c => c.setAttribute('opacity', seqMode === 1 ? 0.8 : 0)); grid.classList.toggle('tune', seqMode === 1);
+  $('gHint').textContent = seqMode === 1 ? 'DRAG A NODE UP OR DOWN TO CHANGE ITS NOTE' : 'DRAW ONE LINE THROUGH THE NODES: ITS ORDER AND YOUR SPEED BECOME THE SEQUENCE'; $('gHint2').textContent = seqMode === 1 ? 'DOUBLE-CLICK A NODE TO SWITCH IT ON OR OFF' : 'CLICK A NODE TO SWITCH IT ON OR OFF  ·  CTRL-DRAG (CMD ON A MAC) CARRIES THE LINE ON'; paintCables(); $('bScale').textContent = SCALEN[S.scale]; document.querySelectorAll('#sRate button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === S.rate)); document.querySelectorAll('#sClock button').forEach((b, i) => b.setAttribute('aria-pressed', i === S.clock)); document.querySelectorAll('#sMode button').forEach((b, i) => b.setAttribute('aria-pressed', i === seqMode));
   $('rClock').textContent = ['Steps at the tempo.', 'Each turn of LFO 1 is a step; in its dust shapes, each spike is.', 'Tempo, up to four times faster as LFO 1 rises.', 'Tempo, down to a quarter as LFO 1 rises.', 'Follows MIDI clock from outside (switch MIDI on in the menu); tempo if there is none.'][S.clock] + ((S.clock >= 1 && S.clock <= 3 && !P.lfo1.on) ? ' LFO 1 is off, so this is plain tempo.' : '');
   $('rSeq').textContent = S.path.length + ' steps · ×' + (S.rate < 1 ? '1/' + (1 / S.rate) : S.rate); }
 const nodeAt = e => { const r = grid.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 560, y = (e.clientY - r.top) / r.height * 560; for (let n = 0; n < 16; n++) if (Math.hypot(x - nx(n), y - ny(n)) < NR + 12) return n; return -1; };
@@ -219,17 +224,32 @@ function addNode(n, t) { const d = draw, last = d.all[d.all.length - 1]; if (n =
   for (let i = 1; i <= steps; i++) { cx += Math.sign(tx - cx); cy += Math.sign(ty - cy); const m = cy * 4 + cx; d.all.push(m); if (P.seq.act[m]) { d.nodes.push(m); d.times.push(d.times[d.times.length - 1] + (t - d.times[d.times.length - 1]) * i / steps); } }
   $('gNew').setAttribute('d', d.nodes.length ? 'M' + d.nodes.map(m => nx(m) + ' ' + ny(m)).join('L') : ''); }
 grid.addEventListener('pointerdown', e => { if (e.button) return; const n = nodeAt(e); if (n < 0) return; grid.setPointerCapture(e.pointerId);
-  if (seqMode === 1) { tune = { n, y: e.clientY, v: P.seq.notes[n] }; return; } const t = performance.now(); draw = { start: n, all: [n], nodes: P.seq.act[n] ? [n] : [], times: P.seq.act[n] ? [t] : [t], moved: false }; if (!P.seq.act[n]) draw.times = [t]; });
+  if (seqMode === 1) { tune = { n, y: e.clientY, v: P.seq.notes[n] }; return; } const t = performance.now(), S = P.seq;
+  if ((e.ctrlKey || e.metaKey) && S.draw && S.draw.length) { // carry the line on from where it ended
+    draw = { start: n, all: [S.draw[S.draw.length - 1]], nodes: S.draw.slice(), times: [t], moved: false, cont: true }; if (n !== draw.all[0]) { draw.moved = true; addNode(n, t); } return; }
+  draw = { start: n, all: [n], nodes: S.act[n] ? [n] : [], times: [t], moved: false, cont: false }; });
 grid.addEventListener('pointermove', e => { if (tune) { P.seq.notes[tune.n] = clamp(Math.round(tune.v + (tune.y - e.clientY) / 16), 0, SCALEL[P.seq.scale] * 2); dirtyP = true; paintSeq(); return; } if (!draw) return; const n = nodeAt(e); if (n >= 0 && n !== draw.all[draw.all.length - 1]) { draw.moved = true; if (!draw.nodes.length) draw.times = [performance.now()]; addNode(n, performance.now()); } });
+function setPath(list) { const S = P.seq; S.draw = list.slice(0, 64); S.path = fitPath(S.draw, S.len); dirtyP = true; paintSeq(); }
 function endDraw(cancel) { tune = null; if (!draw) return; const d = draw, S = P.seq; draw = null; $('gNew').setAttribute('d', '');
-  if (cancel) return; if (!d.moved) { S.act[d.start] = S.act[d.start] ? 0 : 1; dirtyP = true; paintSeq(); return; }
+  if (cancel) return; if (!d.moved) { if (!d.cont) { S.act[d.start] = S.act[d.start] ? 0 : 1; dirtyP = true; paintSeq(); } return; }
   if (d.nodes.length < 2) return;                                     // not a line: what was there before stays, timing too
-  let list = d.nodes, tm = d.times; if (list.length > 1 && list[list.length - 1] === list[0]) { list = list.slice(0, -1); }   // ended where it began: a loop
-  const L = S.len; if (list.length > L) list = Array.from({ length: L }, (_, i) => list[Math.round(i * (list.length - 1) / (L - 1 || 1))]);
-  // how fast the hand moved from node to node, against the tempo, picks the rate
-  const per = (tm[tm.length - 1] - tm[0]) / 1000 / Math.max(1, tm.length - 1), want = (60 / S.bpm / 4) / Math.max(0.02, per), rates = [0.25, 0.5, 1, 2, 4]; let best = 1, bd = 9; for (const r of rates) { const x = Math.abs(Math.log2(want / r)); if (x < bd) { bd = x; best = r; } }
-  S.path = list; S.rate = best; dirtyP = true; paintSeq(); }
+  let list = d.nodes; const tm = d.times; if (list.length > 2 && list[list.length - 1] === list[0]) list = list.slice(0, -1);   // ended where it began: a loop
+  if (!d.cont && tm.length > 1) { // how fast the hand moved from node to node, against the tempo, picks the rate
+    const per = (tm[tm.length - 1] - tm[0]) / 1000 / (tm.length - 1), want = (60 / S.bpm / 4) / Math.max(0.02, per); let best = 1, bd = 9; for (const r of [0.25, 0.5, 1, 2, 4]) { const x = Math.abs(Math.log2(want / r)); if (x < bd) { bd = x; best = r; } } S.rate = best; }
+  setPath(list); }
 grid.addEventListener('pointerup', () => endDraw(false)); grid.addEventListener('pointercancel', () => endDraw(true));
+grid.addEventListener('dblclick', e => { if (seqMode !== 1) return; const n = nodeAt(e); if (n < 0) return; P.seq.act[n] = P.seq.act[n] ? 0 : 1; dirtyP = true; paintSeq(); });
+$('bRestart').addEventListener('click', () => { if (node) node.port.postMessage({ type: 'rs' }); });
+$('bClearP').addEventListener('click', () => { const S = P.seq; S.rate = 1; for (let n = 0; n < 16; n++) S.act[n] = 1; setPath(SEQ0().draw); });
+// patch cables down the left of the modules: what feeds what, lit when it is doing so
+function paintCables() { const sv = $('cab'), R = $('seqR'); if (!sv || !R.offsetHeight) return; const yOf = (id, f) => { const el = $(id); return el.offsetTop - R.offsetTop + el.offsetHeight * f; };
+  const S = P.seq, a = P.lfo1.on, b = P.lfo2.on, m = P.mm, any = r => m[r].some(v => Math.abs(v) > 0.005);
+  const cab = (y1, y2, bow, col, on, lab) => { const d = 'M22 ' + y1 + 'C' + (22 - bow) + ' ' + y1 + ' ' + (22 - bow) + ' ' + y2 + ' 22 ' + y2;
+    return '<path d="' + d + '" fill="none" stroke="#120f1c" stroke-width="5" stroke-linecap="round" opacity=".55"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round" opacity="' + (on ? 1 : 0.22) + '"' + (on ? ' filter="url(#glow)"' : '') + '/>' +
+      [y1, y2].map(y => '<circle cx="22" cy="' + y + '" r="4.5" fill="#15121f" stroke="' + col + '" stroke-width="1.6" opacity="' + (on ? 1 : 0.4) + '"/>').join(''); };
+  sv.setAttribute('viewBox', '0 0 26 ' + R.offsetHeight); sv.style.height = R.offsetHeight + 'px';
+  sv.innerHTML = cab(yOf('l2', 0.3), yOf('l1', 0.7), 13, '#b9adee', b && a, '') + cab(yOf('l1', 0.3), yOf('boxClock', 0.5), 13, '#a9c5a2', a && S.clock >= 1 && S.clock <= 3, '') +
+    cab(yOf('l1', 0.5), yOf('boxMM', 0.6), 21, '#a9c5a2', a && any(0), '') + cab(yOf('l2', 0.6), yOf('boxMM', 0.82), 9, '#b9adee', b && any(1), ''); }
 $('sMode').innerHTML = '<button class="chip lab">path</button><button class="chip lab">notes</button>'; $('sMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; seqMode = [...$('sMode').children].indexOf(b); paintSeq(); });
 $('sRate').innerHTML = [0.25, 0.5, 1, 2, 4].map(v => '<button class="chip lab" data-v="' + v + '">×' + (v < 1 ? '1/' + 1 / v : v) + '</button>').join(''); $('sRate').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.seq.rate = +b.dataset.v; dirtyP = true; paintSeq(); });
 $('sClock').innerHTML = ['tempo', 'lfo 1', 'tempo × lfo', 'tempo ÷ lfo', 'midi'].map(n => '<button class="chip lab">' + n + '</button>').join(''); $('sClock').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.seq.clock = [...$('sClock').children].indexOf(b); dirtyP = true; paintSeq(); });
@@ -239,7 +259,7 @@ $('bScale').addEventListener('click', () => { P.seq.scale = (P.seq.scale + 1) % 
 $('bRand').addEventListener('click', () => { const top = SCALEL[P.seq.scale] + 3; for (let n = 0; n < 16; n++) P.seq.notes[n] = Math.floor(Math.random() * top); dirtyP = true; paintSeq(); });
 mkSlider($('sS'), { id: 'seq.tempo', label: 'tempo', min: 40, max: 240, def: 110, get: () => P.seq.bpm, set: v => { P.seq.bpm = Math.round(v); dirtyP = true; }, fmt: v => Math.round(v) });
 mkSlider($('sS'), { id: 'seq.gate', label: 'gate', min: 0.05, max: 1, def: 0.5, get: () => P.seq.gate, set: v => { P.seq.gate = v; dirtyP = true; }, fmt: pct });
-mkSlider($('sS'), { label: 'steps', min: 1, max: 32, def: 16, get: () => P.seq.len, set: v => { P.seq.len = Math.round(v); if (P.seq.path.length > P.seq.len) P.seq.path = P.seq.path.slice(0, P.seq.len); dirtyP = true; paintSeq(); }, fmt: v => Math.round(v) });
+mkSlider($('sS'), { label: 'steps', min: 1, max: 32, def: 16, get: () => P.seq.len, set: v => { P.seq.len = Math.round(v); P.seq.path = fitPath(P.seq.draw, P.seq.len); dirtyP = true; paintSeq(); }, fmt: v => Math.round(v) });
 mkSlider($('sS'), { label: 'root', min: 24, max: 72, def: 48, get: () => P.seq.root, set: v => { P.seq.root = Math.round(v); dirtyP = true; paintSeq(); }, fmt: v => NOTE[Math.round(v) % 12] + (Math.floor(Math.round(v) / 12) - 1) });
 PAINT.push(paintSeq);
 
@@ -249,19 +269,27 @@ const shape1 = s => s < 0.075 ? 'sine' : s < 0.225 ? 'triangle' : s < 0.375 ? 'r
 const shape2 = s => s < 0.1 ? 'sine' : s < 0.3 ? 'triangle' : s < 0.5 ? 'ramp' : s < 0.7 ? 'square' : s < 0.9 ? 'stepped random' : 'slewed random';
 mkSlider($('l1S'), { id: 'lfo1.rate', label: 'rate', min: 0.03, max: 40, log: 1, def: 1, get: () => P.lfo1.rate, set: v => { P.lfo1.rate = v; dirtyP = true; }, fmt: hz });
 mkSlider($('l1S'), { id: 'lfo1.shape', label: 'shape', min: 0, max: 1, def: 0, get: () => P.lfo1.shape, set: v => { P.lfo1.shape = v; dirtyP = true; paintLfo(); }, fmt: pct });
-mkSlider($('l1S'), { id: 'lfo1.depth', label: 'depth', min: 0, max: 1, def: 0.5, get: () => P.lfo1.depth, set: v => { P.lfo1.depth = v; dirtyP = true; }, fmt: pct });
 mkSlider($('l2S'), { id: 'lfo2.rate', label: 'rate', min: 0.01, max: 20, log: 1, def: 0.2, get: () => P.lfo2.rate, set: v => { P.lfo2.rate = v; dirtyP = true; }, fmt: hz });
 mkSlider($('l2S'), { id: 'lfo2.shape', label: 'shape', min: 0, max: 1, def: 0, get: () => P.lfo2.shape, set: v => { P.lfo2.shape = v; dirtyP = true; paintLfo(); }, fmt: pct });
 mkSlider($('l2S'), { id: 'lfo2.depth', label: 'depth', min: 0, max: 1, def: 0.5, get: () => P.lfo2.depth, set: v => { P.lfo2.depth = v; dirtyP = true; }, fmt: pct });
-$('l1D').innerHTML = ['clock only', 'position', 'cutoff', 'alterants', 'pitch'].map(n => '<button class="chip lab">' + n + '</button>').join(''); $('l2D').innerHTML = ['lfo 1 rate', 'lfo 1 shape', 'rate and shape'].map(n => '<button class="chip lab">' + n + '</button>').join('');
-$('l1D').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.lfo1.dest = [...$('l1D').children].indexOf(b); dirtyP = true; paintLfo(); });
+$('l2D').innerHTML = ['lfo 1 rate', 'lfo 1 shape', 'rate and shape'].map(n => '<button class="chip lab">' + n + '</button>').join('');
 $('l2D').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.lfo2.mode = [...$('l2D').children].indexOf(b); dirtyP = true; paintLfo(); });
-$('bL1').addEventListener('click', () => { P.lfo1.on = P.lfo1.on ? 0 : 1; dirtyP = true; paintLfo(); paintSeq(); }); $('bL2').addEventListener('click', () => { P.lfo2.on = P.lfo2.on ? 0 : 1; dirtyP = true; paintLfo(); });
+$('bL1').addEventListener('click', () => { P.lfo1.on = P.lfo1.on ? 0 : 1; dirtyP = true; paintLfo(); paintSeq(); }); $('bL2').addEventListener('click', () => { P.lfo2.on = P.lfo2.on ? 0 : 1; dirtyP = true; paintLfo(); paintCables(); });
 function paintLfo() { $('bL1').setAttribute('aria-pressed', !!P.lfo1.on); $('bL2').setAttribute('aria-pressed', !!P.lfo2.on); $('rL1').textContent = shape1(P.lfo1.shape); $('rL2').textContent = shape2(P.lfo2.shape);
-  document.querySelectorAll('#l1D button').forEach((b, i) => b.setAttribute('aria-pressed', i === P.lfo1.dest)); document.querySelectorAll('#l2D button').forEach((b, i) => b.setAttribute('aria-pressed', i === P.lfo2.mode)); $('l1').style.opacity = P.lfo1.on ? 1 : 0.7; $('l2').style.opacity = P.lfo2.on ? 1 : 0.7; }
+  document.querySelectorAll('#l2D button').forEach((b, i) => b.setAttribute('aria-pressed', i === P.lfo2.mode)); $('l1').style.opacity = P.lfo1.on ? 1 : 0.7; $('l2').style.opacity = P.lfo2.on ? 1 : 0.7; }
 PAINT.push(paintLfo);
+// the matrix: each LFO to each of eight places; drag a cell up or down, double-click to clear it
+$('mm').innerHTML = '<span></span>' + MDEST.map(d => '<span class="lab mh">' + d + '</span>').join('') + ['lfo 1', 'lfo 2'].map((n, r) => '<span class="lab" style="font-size:10.5px">' + n + '</span>' + MDEST.map((d, c) => '<button class="mc grab" data-r="' + r + '" data-c="' + c + '" aria-label="' + n + ' to ' + d + '. Drag up and down."></button>').join('')).join('');
+function paintMM() { document.querySelectorAll('.mc').forEach(b => { const v = P.mm[+b.dataset.r][+b.dataset.c]; b.textContent = Math.abs(v) < 0.005 ? '·' : (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100); b.style.background = Math.abs(v) < 0.005 ? '' : 'rgba(' + (v > 0 ? '169,197,162' : '169,155,216') + ',' + (0.1 + 0.4 * Math.abs(v)).toFixed(2) + ')'; b.style.color = Math.abs(v) < 0.005 ? '' : '#ffffff'; }); }
+(function () { let d = null; const el = $('mm');
+  el.addEventListener('pointerdown', e => { const b = e.target.closest('.mc'); if (!b || e.button) return; b.setPointerCapture(e.pointerId); d = { r: +b.dataset.r, c: +b.dataset.c, y: e.clientY, v: P.mm[+b.dataset.r][+b.dataset.c] }; });
+  el.addEventListener('pointermove', e => { if (!d) return; let v = clamp(d.v + (d.y - e.clientY) / 90, -1, 1); if (Math.abs(v) < 0.04) v = 0; P.mm[d.r][d.c] = v; dirtyP = true; paintMM(); paintCables(); });
+  const end = () => { d = null; }; el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  el.addEventListener('dblclick', e => { const b = e.target.closest('.mc'); if (!b) return; P.mm[+b.dataset.r][+b.dataset.c] = 0; dirtyP = true; paintMM(); }); })();
+for (let r = 0; r < 2; r++) MDEST.forEach((n, c) => { HP['lfo' + (r + 1) + ' to ' + n] = { get: () => (P.mm[r][c] + 1) / 2, set: t => { P.mm[r][c] = t * 2 - 1; dirtyP = true; paintMM(); } }; });
+PAINT.push(paintMM);
 const scopes = [{ c: $('sc1'), h: new Float32Array(120), k: 'l1', lo: 0 }, { c: $('sc2'), h: new Float32Array(120), k: 'l2', lo: 0 }];
-function paintScopes() { for (const s of scopes) { const g = s.c.getContext('2d'), h = s.h; h.copyWithin(0, 1); h[119] = viz[s.k] || 0; g.clearRect(0, 0, 240, 68); g.strokeStyle = '#8fe9d2'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 120; i++) { const y = 34 - h[i] * 26; if (i) g.lineTo(i * 2, y); else g.moveTo(0, y); } g.stroke(); } }
+function paintScopes() { for (const s of scopes) { const g = s.c.getContext('2d'), h = s.h; h.copyWithin(0, 1); h[119] = viz[s.k] || 0; g.clearRect(0, 0, 240, 68); g.strokeStyle = '#c2d8ba'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 120; i++) { const y = 34 - h[i] * 26; if (i) g.lineTo(i * 2, y); else g.moveTo(0, y); } g.stroke(); } }
 
 // ---------- pages ----------
 function setPage(i) { page = i; document.querySelectorAll('#pages button').forEach((b, n) => b.setAttribute('aria-pressed', n === i)); $('main').classList.toggle('on', i === 0); $('pgSeq').classList.toggle('on', i === 1); $('pgFx').classList.toggle('on', i === 2); for (const p of PAINT) p(); }
@@ -274,19 +302,20 @@ function snapshot() { const mo = {}; for (const k in motion) mo[k] = { len: Math
   return JSON.stringify({ nacre: 1, table: b64(T), tableName, ti, G, P: Object.assign({}, P, { seq: Object.assign({}, P.seq, { run: 0 }) }), motion: mo }); }
 function restore(json) { let d; try { d = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; } if (!d || !d.nacre) return; const run = P.seq.run;
   const keepName = presetName; if (d.table) setTable(d.ti === undefined ? -1 : d.ti, unb64(d.table), d.tableName); else setTable(d.ti | 0); presetName = keepName;
-  G = deep({ strike: { x: 0, y: 0, r: 0.5 }, scan: { x: 0, y: 0.4, r: 0.3 }, air: { x: 0, y: 0, r: 0.36 } }, d.G); P = deep(P0(), d.P); if (d.P && d.P.alt) P.alt = [0, 1, 2, 3].map(i => Object.assign({ t: 0, a: 0.5, p: 0.5, r: 0 }, d.P.alt[i])); P.seq.run = run;
+  G = deep({ strike: { x: 0, y: 0, r: 0.45 }, scan: { x: 0, y: 0.4, r: 0.3 }, air: { x: 0, y: 0, r: 0.36 } }, d.G); P = deep(P0(), d.P); if (d.P && d.P.alt) P.alt = [0, 1, 2, 3].map(i => Object.assign({ t: 0, a: 0.5, p: 0.5, r: 0 }, d.P.alt[i])); if (d.P && d.P.lfo1 && d.P.lfo1.dest > 0 && !d.P.mm) P.mm[0][[0, 0, 1, 3, 2][d.P.lfo1.dest]] = d.P.lfo1.depth === undefined ? 0.5 : d.P.lfo1.depth; if (d.P && d.P.mm) P.mm = [0, 1].map(r => Array.from({ length: 8 }, (_, c) => +((d.P.mm[r] || [])[c]) || 0)); if (!Array.isArray(P.seq.draw) || !(d.P && d.P.seq && d.P.seq.draw)) P.seq.draw = (P.seq.path || []).slice(); P.seq.path = fitPath(P.seq.draw, P.seq.len); P.seq.run = run;
   for (const k in motion) delete motion[k]; if (d.motion) for (const k in d.motion) if (d.motion[k] && d.motion[k].pts) motion[k] = { len: d.motion[k].len, pts: d.motion[k].pts, t0: performance.now() };
   touch(); paintOrbs(); paintAlts(); paintMotion(); }
 const alt = (t, a, p, r) => ({ t, a, p, r: r || 0 }), fxo = o => o;
 const FACTORY = [
   { name: 'Open shell', d: { ti: 0, G: { scan: { x: -0.3, y: 0.1, r: 0.35 } }, P: { part: 0.8, uni: 0.4 } } },
-  { name: 'Glass bells', d: { ti: 1, G: { strike: { x: -0.6, y: 0.2, r: 0.8 }, air: { x: 0.25, y: -0.4, r: 0.5 } }, P: { part: 0, bell: 0.9, ring: 4, fx: { room: { fog: 0.45 } } } } },
-  { name: 'Bowed plate', d: { ti: 3, G: { strike: { x: 0.5, y: -0.4, r: 0.3 }, air: { x: 0.4, y: -0.6, r: 0.55 } }, P: { part: 0.25, bell: 0.8, bow: 0.7, ring: 6, alt: [alt(5, 0.4, 0.5, 0.3)] } } },
-  { name: 'Choir drift', d: { ti: 4, G: { strike: { x: 0.6, y: -0.5, r: 0.4 }, scan: { x: -0.5, y: -0.6, r: 0.5 }, air: { x: 0, y: -0.5, r: 0.6 } }, P: { breath: 0.35, uni: 0.7, alt: [alt(9, 0.6, 0.4, 0.35)], fx: { room: { fog: 0.6, decay: 0.8 } } } } },
-  { name: 'Dragged lead', d: { ti: 2, G: { strike: { x: -0.2, y: -0.2, r: 0.5 }, air: { x: 0, y: -0.2, r: 0.4 } }, P: { uni: 0.5, flt: { cut: 2600, res: 0.35, drive: 0.45, depth: 0.4 }, fx: { tape: { on: 1, drag: 0.85, weight: 0.55, dbl: 0.5, lag: 0.35, pre: 0.35 } } } } },
-  { name: 'Tide taps', d: { ti: 5, G: { strike: { x: -0.5, y: 0.5, r: 0.6 }, scan: { x: 0.2, y: -0.4, r: 0.4 } }, P: { fx: { taps: { on: 1, n: 12, len: 1.1, spread: 0.7, taper: 0.75, slurm: 0.5, fb: 0.4, mix: 0.45 } }, seq: { bpm: 96 } } } },
-  { name: 'Rust in the cheap room', d: { ti: 6, G: { strike: { x: -0.4, y: 0.4, r: 0.7 }, air: { x: -0.2, y: 0.2, r: 0.7 } }, P: { bell: 0.5, alt: [alt(7, 0.6, 0.4), alt(1, 0.5, 0.7, 0.3)], fx: { room: { age: 0.8, grain: 0.35, decay: 0.5 } } } } },
-  { name: 'Squashed dust', d: { ti: 1, G: { strike: { x: -0.7, y: 0.6, r: 0.9 }, air: { x: 0.1, y: 0, r: 0.3 } }, P: { part: 0.4, bell: 0.8, ring: 1.2, lfo1: { on: 1, rate: 1.5, shape: 0.92, dest: 1, depth: 0.6 }, seq: { clock: 1, gate: 0.3 }, fx: { comp: { on: 1, squish: 0.85, rel: 0.25 } } } } }
+  { name: 'Glass bells', d: { ti: 1, G: { strike: { x: 0, y: 0, r: 0.34 }, air: { x: 0.25, y: -0.4, r: 0.5 } }, P: { part: 0, bell: 0.9, hit: 0.8, ring: 4, fx: { room: { fog: 0.45 } } } } },
+  { name: 'Bowed plate', d: { ti: 3, G: { strike: { x: 0, y: 0, r: 0.82 }, air: { x: 0.4, y: -0.6, r: 0.55 } }, P: { part: 0.25, bell: 0.8, bow: 0.7, ring: 6, alt: [alt(5, 0.4, 0.5, 0.3)] } } },
+  { name: 'Choir drift', d: { ti: 4, G: { strike: { x: 0, y: 0, r: 0.88 }, scan: { x: -0.5, y: -0.6, r: 0.5 }, air: { x: 0, y: -0.5, r: 0.6 } }, P: { breath: 0.35, uni: 0.7, alt: [alt(9, 0.6, 0.4, 0.35)], fx: { room: { fog: 0.6, decay: 0.8 } } } } },
+  { name: 'Dragged lead', d: { ti: 2, G: { strike: { x: 0, y: 0, r: 0.5 }, air: { x: 0, y: -0.2, r: 0.4 } }, P: { uni: 0.5, flt: { cut: 2600, res: 0.35, drive: 0.45, depth: 0.4 }, fx: { tape: { on: 1, drag: 0.85, weight: 0.55, dbl: 0.5, lag: 0.35, pre: 0.35 } } } } },
+  { name: 'Tide taps', d: { ti: 5, G: { strike: { x: 0, y: 0, r: 0.2 }, scan: { x: 0.2, y: -0.4, r: 0.4 } }, P: { fx: { taps: { on: 1, n: 12, len: 1.1, spread: 0.7, taper: 0.75, slurm: 0.5, fb: 0.4, mix: 0.45 } }, seq: { bpm: 96 } } } },
+  { name: 'Rust in the cheap room', d: { ti: 6, G: { strike: { x: 0, y: 0, r: 0.3 }, air: { x: -0.2, y: 0.2, r: 0.7 } }, P: { bell: 0.5, alt: [alt(7, 0.6, 0.4), alt(1, 0.5, 0.7, 0.3)], fx: { room: { age: 0.8, grain: 0.35, decay: 0.5 } } } } },
+  { name: 'Slow matrix', d: { ti: 4, G: { strike: { x: 0, y: 0, r: 0.7 }, air: { x: 0, y: -0.3, r: 0.5 } }, P: { uni: 0.6, flt: { cut: 1800, res: 0.45, type: 0 }, lfo1: { on: 1, rate: 0.12, shape: 0.07 }, lfo2: { on: 1, rate: 0.05, shape: 0.9, mode: 0, depth: 0.5 }, mm: [[0.5, 0.45, 0, 0.3, 0, 0, 0, 0], [0, 0, 0.03, 0, 0, 0.3, 0, 0]] } } },
+  { name: 'Squashed dust', d: { ti: 1, G: { strike: { x: 0, y: 0, r: 0.1 }, air: { x: 0.1, y: 0, r: 0.3 } }, P: { part: 0.4, bell: 0.8, ring: 1.2, lfo1: { on: 1, rate: 1.5, shape: 0.92 }, mm: [[0.6, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]], seq: { clock: 1, gate: 0.3 }, fx: { comp: { on: 1, squish: 0.85, rel: 0.25 } } } } }
 ];
 for (const f of FACTORY) f.d.nacre = 1;
 let menuOpen = false, presetName = '', learnMsg = '', userPresets = [], CC = {}, midi = null;
