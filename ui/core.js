@@ -1,4 +1,4 @@
-// nacre core: the built-in tables of spectra and the patch at rest. A table is 64 frames of 128 partial levels (0 to 1).
+// mica core: the built-in tables of spectra and the patch at rest. A table is 64 frames of 128 partial levels (0 to 1).
 const NP = 128, NF = 64;
 const mk = fn => () => { const T = new Float32Array(NF * NP); for (let j = 0; j < NF; j++) { const t = j / (NF - 1); for (let k = 0; k < NP; k++) T[j * NP + k] = Math.max(0, Math.min(1, fn(k, t, j))); } return T; };
 const hash = (a, b) => { const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return h - Math.floor(h); };

@@ -1,4 +1,4 @@
-// ===================== nacre surface =====================
+// ===================== mica surface =====================
 'use strict';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 let ctx = null, node = null, ti = 0, T = TABLES[0].make(), P = P0(), tool = 0, hold = false, octave = 0, lvl = 0;
@@ -70,14 +70,14 @@ const px = (k, d) => X0 + Math.pow(k / (NP - 1), XP) * WW + d * SX, py = (d, m) 
 function drawTable() { const V = oLive ? E : T; go.setTransform(2, 0, 0, 2, 0, 0); go.clearRect(0, 0, VW, VH); go.lineJoin = 'round';
   for (let j = NF - 1; j >= 0; j -= 2) { const d = j / (NF - 1), o = j * NP; go.beginPath(); go.moveTo(px(0, d), py(d, 0));
     for (let k = 0; k < NP; k++) go.lineTo(px(k, d), py(d, V[o + k])); go.lineTo(px(NP - 1, d), py(d, 0)); go.closePath();
-    go.fillStyle = '#292239'; go.fill(); go.strokeStyle = 'rgba(232,228,246,' + (0.22 + 0.5 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
+    go.fillStyle = '#1f332c'; go.fill(); go.strokeStyle = 'rgba(227,218,205,' + (0.22 + 0.5 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
 function render() { if (dirtyDraw) { drawTable(); dirtyDraw = false; } g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); g2.drawImage(off, 0, 0); g2.setTransform(2, 0, 0, 2, 0, 0);
-  const d = viz.pos, s = viz.spec; g2.strokeStyle = 'rgba(169,155,216,.8)'; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(px(0, d) - 10, py(d, 0)); g2.lineTo(px(NP - 1, d) + 10, py(d, 0)); g2.stroke();
+  const d = viz.pos, s = viz.spec; g2.strokeStyle = 'rgba(43,69,61,.8)'; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(px(0, d) - 10, py(d, 0)); g2.lineTo(px(NP - 1, d) + 10, py(d, 0)); g2.stroke();
   // rest position and the reach of the scan
-  const lo = clamp(P.pos - P.scanDepth / 2, 0, 1), hi = clamp(P.pos + P.scanDepth / 2, 0, 1), ex = px(NP - 1, 0) + 22; g2.strokeStyle = 'rgba(169,197,162,.55)'; g2.lineWidth = 2; g2.beginPath(); g2.moveTo(ex + lo * SX, py(lo, 0)); g2.lineTo(ex + hi * SX, py(hi, 0)); g2.stroke();
-  g2.fillStyle = '#a9c5a2'; g2.beginPath(); g2.arc(ex + d * SX, py(d, 0), 3.5, 0, 7); g2.fill();
+  const lo = clamp(P.pos - P.scanDepth / 2, 0, 1), hi = clamp(P.pos + P.scanDepth / 2, 0, 1), ex = px(NP - 1, 0) + 22; g2.strokeStyle = 'rgba(176,96,91,.55)'; g2.lineWidth = 2; g2.beginPath(); g2.moveTo(ex + lo * SX, py(lo, 0)); g2.lineTo(ex + hi * SX, py(hi, 0)); g2.stroke();
+  g2.fillStyle = '#b0605b'; g2.beginPath(); g2.arc(ex + d * SX, py(d, 0), 3.5, 0, 7); g2.fill();
   if (s) { g2.beginPath(); g2.moveTo(px(0, d), py(d, 0)); for (let k = 0; k < NP; k++) g2.lineTo(px(k, d), py(d, Math.min(1.6, s[k] * 4))); g2.lineTo(px(NP - 1, d), py(d, 0));
-    g2.fillStyle = 'rgba(169,197,162,' + (0.10 + 0.25 * Math.min(1, lvl * 5)).toFixed(2) + ')'; g2.fill(); g2.shadowColor = 'rgba(160,205,160,.9)'; g2.shadowBlur = 8; g2.strokeStyle = '#c2d8ba'; g2.lineWidth = 1.5; g2.stroke(); g2.shadowBlur = 0; }
+    g2.fillStyle = 'rgba(176,96,91,' + (0.10 + 0.25 * Math.min(1, lvl * 5)).toFixed(2) + ')'; g2.fill(); g2.shadowColor = 'rgba(176,96,91,.9)'; g2.shadowBlur = 8; g2.strokeStyle = '#bc7773'; g2.lineWidth = 1.5; g2.stroke(); g2.shadowBlur = 0; }
   $('rPos').textContent = Math.round(d * 100); }
 const TOOL = [
   { name: 'scan', icon: 'M4 18 L20 6 M14 6 H20 V12 M4 12 V18 H10', hint: 'drag up and down the table to choose where it is read' },
@@ -121,12 +121,12 @@ const ORB0 = JSON.parse(JSON.stringify(G));
 $('orbs').innerHTML = ORB.map((o, i) => { let tk = ''; for (let k = 0; k <= 20; k++) tk += '<line x1="0" y1="-58" x2="0" y2="' + (k % 5 === 0 ? -50 : -53.5) + '" stroke="#a99bd8" stroke-opacity=".7" stroke-width="' + (k % 5 === 0 ? 1.4 : 0.8) + '" transform="rotate(' + (220 + k * 14) + ')"/>';
   return '<div class="orbG"><button class="orb grab" data-i="' + i + '" aria-label="' + o.name + '. Drag the ball: ' + o.ax + ' sideways, ' + o.ay + ' up and down. Drag the outer ring for ' + o.ring + '. Double-click to centre.">' +
   '<span style="inset:0;background:radial-gradient(circle at 50% 40%,#22343a,#141e22);box-shadow:0 0 0 1px #33464d"></span><svg viewBox="-59 -59 118 118" aria-hidden="true">' + tk + '<path class="arc" fill="none" stroke="#7fe0c8" stroke-width="3" stroke-linecap="round" filter="url(#glow)"/><g class="hd"><path d="M-9 -57 L0 -44 L9 -57 Z" fill="#dde7e3" stroke="#10181b" stroke-width="1"/></g></svg>' +
-  '<span class="ball" style="inset:19px;box-shadow:0 8px 16px rgba(0,0,0,.5),0 0 0 1px #05090b"></span><span class="dot" style="width:9px;height:9px;margin:-4.5px;background:#10181b"></span></button>' +
+  '<span class="ball" style="inset:19px;box-shadow:0 8px 16px rgba(0,0,0,.5),0 0 0 1px #05090b"></span><span class="dot" style="width:9px;height:9px;margin:-4.5px;background:#e8e6dc;box-shadow:0 0 0 1px rgba(40,15,14,.6)"></span></button>' +
   '<div class="orbT"><span style="font-family:Newsreader,serif;font-style:italic;font-size:25px;line-height:28px">' + o.name + '</span><span class="lab" style="font-size:11px">↔ ' + o.ax + '</span><span class="lab" style="font-size:11px">↕ ' + o.ay + '</span><span class="lab rv" style="color:var(--or);font-size:11px"></span></div></div>'; }).join('');
 function paintOrbs() { document.querySelectorAll('.orb').forEach((el, i) => { const o = G[ORB[i].id], a0 = 220 * Math.PI / 180, a1 = (220 + o.r * 280) * Math.PI / 180, R = 55;
   el.querySelector('.arc').setAttribute('d', 'M' + (R * Math.sin(a0)).toFixed(1) + ' ' + (-R * Math.cos(a0)).toFixed(1) + 'A' + R + ' ' + R + ' 0 ' + (o.r * 280 > 180 ? 1 : 0) + ' 1 ' + (R * Math.sin(a1)).toFixed(1) + ' ' + (-R * Math.cos(a1)).toFixed(1));
   el.querySelector('.hd').setAttribute('transform', 'rotate(' + (220 + o.r * 280).toFixed(1) + ')');
-  el.querySelector('.ball').style.background = 'radial-gradient(circle at ' + (38 + o.x * 22) + '% ' + (30 + o.y * 22) + '%,#f4f8f4 0%,#b9c8c4 38%,#6f8b90 72%,#4a5f78 100%)';
+  el.querySelector('.ball').style.background = 'radial-gradient(circle at ' + (38 + o.x * 22) + '% ' + (30 + o.y * 22) + '%,#d79a94 0%,#b0605b 36%,#8a4844 72%,#5c2c2a 100%)';
   const d = el.querySelector('.dot'); d.style.left = (50 + o.x * 24) + '%'; d.style.top = (50 + o.y * 24) + '%';
   el.parentNode.querySelector('.rv').textContent = (i === 0 ? (o.r < 0.12 ? 'click' : o.r < 0.4 ? 'pluck' : o.r < 0.6 ? 'long' : o.r < 0.82 ? 'swell' : 'pad') : ORB[i].ring) + ' ' + Math.round(o.r * 100); }); }
 let od = null;
@@ -206,13 +206,13 @@ PAINT.push(paintFx);
 // ---------- sequence page: sixteen nodes; drag across them to say what order they play in ----------
 const NS = 'http://www.w3.org/2000/svg', GP = 130, G0 = 85, NR = 36, NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'], SC = [[0, 2, 3, 5, 7, 8, 10], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 9, 10], [0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 4, 6, 8, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]];
 const nx = n => G0 + (n % 4) * GP, ny = n => G0 + (n >> 2) * GP, grid = $('grid'); let seqMode = 0, draw = null, tune = null;
-grid.innerHTML = '<text id="gHint" x="280" y="535" text-anchor="middle" font-size="10.5" letter-spacing=".7" fill="#b9adee"></text><text id="gHint2" x="280" y="550" text-anchor="middle" font-size="10.5" letter-spacing=".7" fill="#b9adee" opacity=".7"></text><path id="gBack" fill="none" stroke="#a9c5a2" stroke-opacity=".28" stroke-width="1.6" stroke-dasharray="3 7" stroke-linecap="round"/><path id="gPath" fill="none" stroke="#a9c5a2" stroke-opacity=".5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><path id="gNew" fill="none" stroke="#c2d8ba" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/><g id="gArr"></g>' +
-  Array.from({ length: 16 }, (_, n) => '<g class="nd" data-n="' + n + '"><circle class="ring" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + (NR + 7) + '" fill="none" stroke="#a9c5a2" stroke-width="2.5" opacity="0" filter="url(#glow)"/><circle class="body" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + NR + '" stroke="#a99bd8" stroke-width="1.6"/><text x="' + nx(n) + '" y="' + (ny(n) + 7) + '" text-anchor="middle" font-family="Newsreader,serif" font-style="italic" font-size="21" fill="#ffffff" pointer-events="none"></text><text class="ord" x="' + (nx(n) + NR - 4) + '" y="' + (ny(n) - NR + 6) + '" text-anchor="middle" font-size="10" fill="#c9c5da" pointer-events="none"></text><path class="car" d="M' + (nx(n) - 5) + ' ' + (ny(n) - 19) + 'l5 -6l5 6M' + (nx(n) - 5) + ' ' + (ny(n) + 19) + 'l5 6l5 -6" fill="none" stroke="#a9c5a2" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/></g>').join('');
+grid.innerHTML = '<text id="gHint" x="280" y="535" text-anchor="middle" font-size="10.5" letter-spacing=".7" fill="#2b453d"></text><text id="gHint2" x="280" y="550" text-anchor="middle" font-size="10.5" letter-spacing=".7" fill="#2b453d" opacity=".7"></text><path id="gBack" fill="none" stroke="#b0605b" stroke-opacity=".28" stroke-width="1.6" stroke-dasharray="3 7" stroke-linecap="round"/><path id="gPath" fill="none" stroke="#b0605b" stroke-opacity=".5" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/><path id="gNew" fill="none" stroke="#bc7773" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" filter="url(#glow)"/><g id="gArr"></g>' +
+  Array.from({ length: 16 }, (_, n) => '<g class="nd" data-n="' + n + '"><circle class="ring" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + (NR + 7) + '" fill="none" stroke="#b0605b" stroke-width="2.5" opacity="0" filter="url(#glow)"/><circle class="body" cx="' + nx(n) + '" cy="' + ny(n) + '" r="' + NR + '" stroke="#2b453d" stroke-width="1.6"/><text x="' + nx(n) + '" y="' + (ny(n) + 7) + '" text-anchor="middle" font-family="Newsreader,serif" font-style="italic" font-size="21" fill="#ffffff" pointer-events="none"></text><text class="ord" x="' + (nx(n) + NR - 4) + '" y="' + (ny(n) - NR + 6) + '" text-anchor="middle" font-size="10" fill="#c9c5da" pointer-events="none"></text><path class="car" d="M' + (nx(n) - 5) + ' ' + (ny(n) - 19) + 'l5 -6l5 6M' + (nx(n) - 5) + ' ' + (ny(n) + 19) + 'l5 6l5 -6" fill="none" stroke="#b0605b" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/></g>').join('');
 const noteOf = n => { const S = P.seq, sc = SC[S.scale], dg = S.notes[n] | 0, m = S.root + sc[dg % sc.length] + 12 * Math.floor(dg / sc.length); return NOTE[m % 12] + (Math.floor(m / 12) - 1); };
 const curve = list => list.length ? 'M' + list.map(n => nx(n) + ' ' + ny(n)).join('L') : '';
 function paintSeq() { const S = P.seq, first = {}; S.path.forEach((n, i) => { if (!(n in first)) first[n] = i + 1; });
-  document.querySelectorAll('.nd').forEach(g => { const n = +g.dataset.n; g.querySelector('.body').setAttribute('fill', S.act[n] ? '#5a1c30' : '#2e2740'); g.querySelector('.body').setAttribute('stroke-opacity', S.act[n] ? 1 : 0.45); const t = g.querySelectorAll('text'); t[0].textContent = noteOf(n); t[0].setAttribute('fill-opacity', S.act[n] ? 1 : 0.4); t[1].textContent = first[n] || ''; });
-  $('gPath').setAttribute('d', curve(S.path)); $('gBack').setAttribute('d', S.path.length > 2 ? curve([S.path[S.path.length - 1], S.path[0]]) : ''); let ar = ''; for (let i = 0; i < S.path.length - 1; i++) { const a = S.path[i], b = S.path[i + 1]; if (a === b) continue; const mx = (nx(a) + nx(b)) / 2, my = (ny(a) + ny(b)) / 2, an = Math.atan2(ny(b) - ny(a), nx(b) - nx(a)) * 180 / Math.PI; ar += '<path d="M-5 -4L4 0L-5 4" fill="none" stroke="#a9c5a2" stroke-opacity=".7" stroke-width="1.6" transform="translate(' + mx + ' ' + my + ') rotate(' + an + ')"/>'; } $('gArr').innerHTML = ar;
+  document.querySelectorAll('.nd').forEach(g => { const n = +g.dataset.n; g.querySelector('.body').setAttribute('fill', S.act[n] ? '#a0524d' : '#223931'); g.querySelector('.body').setAttribute('stroke-opacity', S.act[n] ? 1 : 0.45); const t = g.querySelectorAll('text'); t[0].textContent = noteOf(n); t[0].setAttribute('fill-opacity', S.act[n] ? 1 : 0.4); t[1].textContent = first[n] || ''; });
+  $('gPath').setAttribute('d', curve(S.path)); $('gBack').setAttribute('d', S.path.length > 2 ? curve([S.path[S.path.length - 1], S.path[0]]) : ''); let ar = ''; for (let i = 0; i < S.path.length - 1; i++) { const a = S.path[i], b = S.path[i + 1]; if (a === b) continue; const mx = (nx(a) + nx(b)) / 2, my = (ny(a) + ny(b)) / 2, an = Math.atan2(ny(b) - ny(a), nx(b) - nx(a)) * 180 / Math.PI; ar += '<path d="M-5 -4L4 0L-5 4" fill="none" stroke="#b0605b" stroke-opacity=".7" stroke-width="1.6" transform="translate(' + mx + ' ' + my + ') rotate(' + an + ')"/>'; } $('gArr').innerHTML = ar;
   $('bRun').setAttribute('aria-pressed', !!S.run); document.querySelectorAll('.car').forEach(c => c.setAttribute('opacity', seqMode === 1 ? 0.8 : 0)); grid.classList.toggle('tune', seqMode === 1);
   $('gHint').textContent = seqMode === 1 ? 'DRAG A NODE UP OR DOWN TO CHANGE ITS NOTE' : 'DRAW ONE LINE THROUGH THE NODES: ITS ORDER AND YOUR SPEED BECOME THE SEQUENCE'; $('gHint2').textContent = seqMode === 1 ? 'DOUBLE-CLICK A NODE TO SWITCH IT ON OR OFF' : 'CLICK A NODE TO SWITCH IT ON OR OFF  ·  CTRL-DRAG (CMD ON A MAC) CARRIES THE LINE ON'; paintCables(); $('bScale').textContent = SCALEN[S.scale]; document.querySelectorAll('#sRate button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === S.rate)); document.querySelectorAll('#sClock button').forEach((b, i) => b.setAttribute('aria-pressed', i === S.clock)); document.querySelectorAll('#sMode button').forEach((b, i) => b.setAttribute('aria-pressed', i === seqMode));
   $('rClock').textContent = ['Steps at the tempo.', 'Each turn of LFO 1 is a step; in its dust shapes, each spike is.', 'Tempo, up to four times faster as LFO 1 rises.', 'Tempo, down to a quarter as LFO 1 rises.', 'Follows MIDI clock from outside (switch MIDI on in the menu); tempo if there is none.'][S.clock] + ((S.clock >= 1 && S.clock <= 3 && !P.lfo1.on) ? ' LFO 1 is off, so this is plain tempo.' : '');
@@ -245,11 +245,11 @@ $('bClearP').addEventListener('click', () => { const S = P.seq; S.rate = 1; for 
 function paintCables() { const sv = $('cab'), R = $('seqR'); if (!sv || !R.offsetHeight) return; const yOf = (id, f) => { const el = $(id); return el.offsetTop - R.offsetTop + el.offsetHeight * f; };
   const S = P.seq, a = P.lfo1.on, b = P.lfo2.on, m = P.mm, any = r => m[r].some(v => Math.abs(v) > 0.005);
   const cab = (y1, y2, bow, col, on, lab) => { const d = 'M22 ' + y1 + 'C' + (22 - bow) + ' ' + y1 + ' ' + (22 - bow) + ' ' + y2 + ' 22 ' + y2;
-    return '<path d="' + d + '" fill="none" stroke="#120f1c" stroke-width="5" stroke-linecap="round" opacity=".55"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round" opacity="' + (on ? 1 : 0.22) + '"' + (on ? ' filter="url(#glow)"' : '') + '/>' +
-      [y1, y2].map(y => '<circle cx="22" cy="' + y + '" r="4.5" fill="#15121f" stroke="' + col + '" stroke-width="1.6" opacity="' + (on ? 1 : 0.4) + '"/>').join(''); };
+    return '<path d="' + d + '" fill="none" stroke="#111b18" stroke-width="5" stroke-linecap="round" opacity=".55"/><path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round" opacity="' + (on ? 1 : 0.22) + '"' + (on ? ' filter="url(#glow)"' : '') + '/>' +
+      [y1, y2].map(y => '<circle cx="22" cy="' + y + '" r="4.5" fill="#121e1a" stroke="' + col + '" stroke-width="1.6" opacity="' + (on ? 1 : 0.4) + '"/>').join(''); };
   sv.setAttribute('viewBox', '0 0 26 ' + R.offsetHeight); sv.style.height = R.offsetHeight + 'px';
-  sv.innerHTML = cab(yOf('l2', 0.3), yOf('l1', 0.7), 13, '#b9adee', b && a, '') + cab(yOf('l1', 0.3), yOf('boxClock', 0.5), 13, '#a9c5a2', a && S.clock >= 1 && S.clock <= 3, '') +
-    cab(yOf('l1', 0.5), yOf('boxMM', 0.6), 21, '#a9c5a2', a && any(0), '') + cab(yOf('l2', 0.6), yOf('boxMM', 0.82), 9, '#b9adee', b && any(1), ''); }
+  sv.innerHTML = cab(yOf('l2', 0.3), yOf('l1', 0.7), 13, '#2b453d', b && a, '') + cab(yOf('l1', 0.3), yOf('boxClock', 0.5), 13, '#b0605b', a && S.clock >= 1 && S.clock <= 3, '') +
+    cab(yOf('l1', 0.5), yOf('boxMM', 0.6), 21, '#b0605b', a && any(0), '') + cab(yOf('l2', 0.6), yOf('boxMM', 0.82), 9, '#2b453d', b && any(1), ''); }
 $('sMode').innerHTML = '<button class="chip lab">path</button><button class="chip lab">notes</button>'; $('sMode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; seqMode = [...$('sMode').children].indexOf(b); paintSeq(); });
 $('sRate').innerHTML = [0.25, 0.5, 1, 2, 4].map(v => '<button class="chip lab" data-v="' + v + '">×' + (v < 1 ? '1/' + 1 / v : v) + '</button>').join(''); $('sRate').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.seq.rate = +b.dataset.v; dirtyP = true; paintSeq(); });
 $('sClock').innerHTML = ['tempo', 'lfo 1', 'tempo × lfo', 'tempo ÷ lfo', 'midi'].map(n => '<button class="chip lab">' + n + '</button>').join(''); $('sClock').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; P.seq.clock = [...$('sClock').children].indexOf(b); dirtyP = true; paintSeq(); });
@@ -280,7 +280,7 @@ function paintLfo() { $('bL1').setAttribute('aria-pressed', !!P.lfo1.on); $('bL2
 PAINT.push(paintLfo);
 // the matrix: each LFO to each of eight places; drag a cell up or down, double-click to clear it
 $('mm').innerHTML = '<span></span>' + MDEST.map(d => '<span class="lab mh">' + d + '</span>').join('') + ['lfo 1', 'lfo 2'].map((n, r) => '<span class="lab" style="font-size:10.5px">' + n + '</span>' + MDEST.map((d, c) => '<button class="mc grab" data-r="' + r + '" data-c="' + c + '" aria-label="' + n + ' to ' + d + '. Drag up and down."></button>').join('')).join('');
-function paintMM() { document.querySelectorAll('.mc').forEach(b => { const v = P.mm[+b.dataset.r][+b.dataset.c]; b.textContent = Math.abs(v) < 0.005 ? '·' : (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100); b.style.background = Math.abs(v) < 0.005 ? '' : 'rgba(' + (v > 0 ? '169,197,162' : '169,155,216') + ',' + (0.1 + 0.4 * Math.abs(v)).toFixed(2) + ')'; b.style.color = Math.abs(v) < 0.005 ? '' : '#ffffff'; }); }
+function paintMM() { document.querySelectorAll('.mc').forEach(b => { const v = P.mm[+b.dataset.r][+b.dataset.c]; b.textContent = Math.abs(v) < 0.005 ? '·' : (v > 0 ? '+' : '−') + Math.round(Math.abs(v) * 100); b.style.background = Math.abs(v) < 0.005 ? '' : 'rgba(' + (v > 0 ? '176,96,91' : '43,69,61') + ',' + (0.1 + 0.4 * Math.abs(v)).toFixed(2) + ')'; b.style.color = Math.abs(v) < 0.005 ? '' : '#ffffff'; }); }
 (function () { let d = null; const el = $('mm');
   el.addEventListener('pointerdown', e => { const b = e.target.closest('.mc'); if (!b || e.button) return; b.setPointerCapture(e.pointerId); d = { r: +b.dataset.r, c: +b.dataset.c, y: e.clientY, v: P.mm[+b.dataset.r][+b.dataset.c] }; });
   el.addEventListener('pointermove', e => { if (!d) return; let v = clamp(d.v + (d.y - e.clientY) / 90, -1, 1); if (Math.abs(v) < 0.04) v = 0; P.mm[d.r][d.c] = v; dirtyP = true; paintMM(); paintCables(); });
@@ -289,7 +289,7 @@ function paintMM() { document.querySelectorAll('.mc').forEach(b => { const v = P
 for (let r = 0; r < 2; r++) MDEST.forEach((n, c) => { HP['lfo' + (r + 1) + ' to ' + n] = { get: () => (P.mm[r][c] + 1) / 2, set: t => { P.mm[r][c] = t * 2 - 1; dirtyP = true; paintMM(); } }; });
 PAINT.push(paintMM);
 const scopes = [{ c: $('sc1'), h: new Float32Array(120), k: 'l1', lo: 0 }, { c: $('sc2'), h: new Float32Array(120), k: 'l2', lo: 0 }];
-function paintScopes() { for (const s of scopes) { const g = s.c.getContext('2d'), h = s.h; h.copyWithin(0, 1); h[119] = viz[s.k] || 0; g.clearRect(0, 0, 240, 68); g.strokeStyle = '#c2d8ba'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 120; i++) { const y = 34 - h[i] * 26; if (i) g.lineTo(i * 2, y); else g.moveTo(0, y); } g.stroke(); } }
+function paintScopes() { for (const s of scopes) { const g = s.c.getContext('2d'), h = s.h; h.copyWithin(0, 1); h[119] = viz[s.k] || 0; g.clearRect(0, 0, 240, 68); g.strokeStyle = '#bc7773'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 120; i++) { const y = 34 - h[i] * 26; if (i) g.lineTo(i * 2, y); else g.moveTo(0, y); } g.stroke(); } }
 
 // ---------- pages ----------
 function setPage(i) { page = i; document.querySelectorAll('#pages button').forEach((b, n) => b.setAttribute('aria-pressed', n === i)); $('main').classList.toggle('on', i === 0); $('pgSeq').classList.toggle('on', i === 1); $('pgFx').classList.toggle('on', i === 2); for (const p of PAINT) p(); }
@@ -299,8 +299,8 @@ $('pages').addEventListener('click', e => { const b = e.target.closest('button')
 const b64 = a => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(Math.round(clamp(a[i], 0, 1) * 255)); return btoa(s); }, unb64 = t => { const s = atob(t), a = new Float32Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i) / 255; return a; };
 const deep = (base, over) => { if (!over || typeof over !== 'object' || Array.isArray(over)) return over === undefined ? base : over; const out = Array.isArray(base) ? base.slice() : Object.assign({}, base); for (const k in over) out[k] = base && typeof base[k] === 'object' && base[k] !== null && !Array.isArray(over[k]) ? deep(base[k], over[k]) : over[k]; return out; };
 function snapshot() { const mo = {}; for (const k in motion) mo[k] = { len: Math.round(motion[k].len), pts: motion[k].pts.map(q => [Math.round(q[0]), +q[1].toFixed(3), +q[2].toFixed(3)]) };
-  return JSON.stringify({ nacre: 1, table: b64(T), tableName, ti, G, P: Object.assign({}, P, { seq: Object.assign({}, P.seq, { run: 0 }) }), motion: mo }); }
-function restore(json) { let d; try { d = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; } if (!d || !d.nacre) return; const run = P.seq.run;
+  return JSON.stringify({ mica: 1, table: b64(T), tableName, ti, G, P: Object.assign({}, P, { seq: Object.assign({}, P.seq, { run: 0 }) }), motion: mo }); }
+function restore(json) { let d; try { d = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { return; } if (!d || !d.mica) return; const run = P.seq.run;
   const keepName = presetName; if (d.table) setTable(d.ti === undefined ? -1 : d.ti, unb64(d.table), d.tableName); else setTable(d.ti | 0); presetName = keepName;
   G = deep({ strike: { x: 0, y: 0, r: 0.45 }, scan: { x: 0, y: 0.4, r: 0.3 }, air: { x: 0, y: 0, r: 0.36 } }, d.G); P = deep(P0(), d.P); if (d.P && d.P.alt) P.alt = [0, 1, 2, 3].map(i => Object.assign({ t: 0, a: 0.5, p: 0.5, r: 0 }, d.P.alt[i])); if (d.P && d.P.lfo1 && d.P.lfo1.dest > 0 && !d.P.mm) P.mm[0][[0, 0, 1, 3, 2][d.P.lfo1.dest]] = d.P.lfo1.depth === undefined ? 0.5 : d.P.lfo1.depth; if (d.P && d.P.mm) P.mm = [0, 1].map(r => Array.from({ length: 8 }, (_, c) => +((d.P.mm[r] || [])[c]) || 0)); if (!Array.isArray(P.seq.draw) || !(d.P && d.P.seq && d.P.seq.draw)) P.seq.draw = (P.seq.path || []).slice(); P.seq.path = fitPath(P.seq.draw, P.seq.len); P.seq.run = run;
   for (const k in motion) delete motion[k]; if (d.motion) for (const k in d.motion) if (d.motion[k] && d.motion[k].pts) motion[k] = { len: d.motion[k].len, pts: d.motion[k].pts, t0: performance.now() };
@@ -317,19 +317,19 @@ const FACTORY = [
   { name: 'Slow matrix', d: { ti: 4, G: { strike: { x: 0, y: 0, r: 0.7 }, air: { x: 0, y: -0.3, r: 0.5 } }, P: { uni: 0.6, flt: { cut: 1800, res: 0.45, type: 0 }, lfo1: { on: 1, rate: 0.12, shape: 0.07 }, lfo2: { on: 1, rate: 0.05, shape: 0.9, mode: 0, depth: 0.5 }, mm: [[0.5, 0.45, 0, 0.3, 0, 0, 0, 0], [0, 0, 0.03, 0, 0, 0.3, 0, 0]] } } },
   { name: 'Squashed dust', d: { ti: 1, G: { strike: { x: 0, y: 0, r: 0.1 }, air: { x: 0.1, y: 0, r: 0.3 } }, P: { part: 0.4, bell: 0.8, ring: 1.2, lfo1: { on: 1, rate: 1.5, shape: 0.92 }, mm: [[0.6, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]], seq: { clock: 1, gate: 0.3 }, fx: { comp: { on: 1, squish: 0.85, rel: 0.25 } } } } }
 ];
-for (const f of FACTORY) f.d.nacre = 1;
+for (const f of FACTORY) f.d.mica = 1;
 let menuOpen = false, presetName = '', learnMsg = '', userPresets = [], CC = {}, midi = null;
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const local = { get(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }, put(k, o) { try { localStorage.setItem(k, JSON.stringify(o)); } catch (e) {} } };
-userPresets = Object.keys(local.get('nacre.presets')).sort(); CC = local.get('nacre.cc');
-function presetSave(name) { name = name.trim().slice(0, 60); if (!name) return; const o = local.get('nacre.presets'); o[name] = snapshot(); local.put('nacre.presets', o); userPresets = Object.keys(o).sort(); presetName = name; paintMenu(); }
-function presetLoad(name, fac) { presetName = fac ? FACTORY[name].name : name; if (fac) restore(FACTORY[name].d); else { const o = local.get('nacre.presets'); if (o[name]) restore(o[name]); } for (const p of PAINT) p(); paintMenu(); }
+userPresets = Object.keys(local.get('mica.presets')).sort(); CC = local.get('mica.cc');
+function presetSave(name) { name = name.trim().slice(0, 60); if (!name) return; const o = local.get('mica.presets'); o[name] = snapshot(); local.put('mica.presets', o); userPresets = Object.keys(o).sort(); presetName = name; paintMenu(); }
+function presetLoad(name, fac) { presetName = fac ? FACTORY[name].name : name; if (fac) restore(FACTORY[name].d); else { const o = local.get('mica.presets'); if (o[name]) restore(o[name]); } for (const p of PAINT) p(); paintMenu(); }
 // MIDI: notes play, clock can drive the sequence, and any control on screen can be taught to a knob or fader
 async function midiOn() { try { midi = await navigator.requestMIDIAccess(); const hook = () => { for (const inp of midi.inputs.values()) inp.onmidimessage = onMidi; }; hook(); midi.onstatechange = hook; learnMsg = midi.inputs.size ? midi.inputs.size + ' MIDI input' + (midi.inputs.size > 1 ? 's' : '') + ' connected' : 'MIDI is on; no device found yet'; } catch (err) { midi = null; learnMsg = 'MIDI is not available in this browser or frame'; } paintMenu(); }
 let flat0 = null; const flat = () => { const f = {}; for (const id in HP) f[id] = HP[id].get(); return f; };
 function onMidi(e) { const d = e.data, st = d[0] & 0xf0; if (d[0] === 0xf8) { if (node) node.port.postMessage({ type: 'tick' }); return; } if (d[0] === 0xfa) { if (P.seq.clock === 4) setRun(true); return; } if (d[0] === 0xfc) { if (P.seq.clock === 4) setRun(false); return; }
   if (st === 0x90 && d[2] > 0) noteOn(d[1], d[2] / 127); else if (st === 0x80 || st === 0x90) noteOff(d[1]);
-  else if (st === 0xb0 && d[1] < 120) { if (learnOn === 2 && learnId) { for (const k in CC) if (CC[k] === d[1]) delete CC[k]; CC[learnId] = d[1]; local.put('nacre.cc', CC); learnMsg = 'cc ' + d[1] + ' now moves ' + learnId; learnOn = false; learnId = ''; paintMenu(); }
+  else if (st === 0xb0 && d[1] < 120) { if (learnOn === 2 && learnId) { for (const k in CC) if (CC[k] === d[1]) delete CC[k]; CC[learnId] = d[1]; local.put('mica.cc', CC); learnMsg = 'cc ' + d[1] + ' now moves ' + learnId; learnOn = false; learnId = ''; paintMenu(); }
     for (const id in CC) if (CC[id] === d[1] && HP[id]) HP[id].set(d[2] / 127); } }
 let learnId = '';
 function learnWatch() { if (learnOn !== 1) return; const f = flat(); let pick = '', big = 0.004; for (const id in f) { const x = Math.abs(f[id] - flat0[id]); if (x > big) { big = x; pick = id; } } if (pick) { learnId = pick; learnOn = 2; learnMsg = 'now move a MIDI control for ' + pick; paintMenu(); } }
@@ -344,20 +344,20 @@ function paintMenu() { $('bMenu').setAttribute('aria-pressed', menuOpen); $('bMe
 $('bMenu').addEventListener('click', () => { menuOpen = !menuOpen; paintMenu(); });
 $('menu').addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
   if (t.id === 'pSave') presetSave($('pName').value); else if (t.classList.contains('pl')) presetLoad(+t.dataset.f ? +t.dataset.n : t.dataset.n, +t.dataset.f);
-  else if (t.classList.contains('px') && t.dataset.n !== undefined) { const o = local.get('nacre.presets'); delete o[t.dataset.n]; local.put('nacre.presets', o); userPresets = Object.keys(o).sort(); paintMenu(); }
-  else if (t.classList.contains('px')) { delete CC[t.dataset.id]; local.put('nacre.cc', CC); paintMenu(); }
-  else if (t.id === 'mOn') midiOn(); else if (t.id === 'mLearn') { learnOn = learnOn ? false : 1; learnMsg = ''; learnId = ''; flat0 = flat(); paintMenu(); } else if (t.id === 'mForget') { CC = {}; local.put('nacre.cc', CC); paintMenu(); } });
+  else if (t.classList.contains('px') && t.dataset.n !== undefined) { const o = local.get('mica.presets'); delete o[t.dataset.n]; local.put('mica.presets', o); userPresets = Object.keys(o).sort(); paintMenu(); }
+  else if (t.classList.contains('px')) { delete CC[t.dataset.id]; local.put('mica.cc', CC); paintMenu(); }
+  else if (t.id === 'mOn') midiOn(); else if (t.id === 'mLearn') { learnOn = learnOn ? false : 1; learnMsg = ''; learnId = ''; flat0 = flat(); paintMenu(); } else if (t.id === 'mForget') { CC = {}; local.put('mica.cc', CC); paintMenu(); } });
 $('menu').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pName') presetSave(e.target.value); });
 
 // ---------- audio ----------
 const onEngine = e => { const d = e.data; if (d.type !== 'viz') return; viz = d; lvl += (d.rms - lvl) * 0.3; $('rOut').textContent = d.rms > 1e-4 ? (20 * Math.log10(d.rms)).toFixed(1).replace('-', '−') : '−∞'; $('rVoices').textContent = d.active; };
 let lastNode = -1; function paintLive() { if (viz.node !== lastNode) { lastNode = viz.node; document.querySelectorAll('.nd .ring').forEach((c, n) => c.setAttribute('opacity', n === lastNode ? 1 : 0)); } if (page === 1) paintScopes(); if (page === 2) { const b = $('grBar'); if (b) b.style.width = clamp((viz.gr || 0) * 8.7 / 40 * 100, 0, 100) + '%'; } }
 async function srcOf(id, file) { const el = document.getElementById(id); return el ? el.textContent : await (await fetch(file)).text(); }
-async function wake() { if (window.nacreNative) { node = window.nacreNative.node; node.port.onmessage = onEngine; dirtyP = true; dirtyT = true; tSent = 0; push(); $('wake').style.display = 'none'; return; }   // an engine supplied from outside the page
+async function wake() { if (window.micaNative) { node = window.micaNative.node; node.port.onmessage = onEngine; dirtyP = true; dirtyT = true; tSent = 0; push(); $('wake').style.display = 'none'; return; }   // an engine supplied from outside the page
   $('wakeMsg').textContent = 'starting…';
   try { ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
     await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([await srcOf('srcEngine', 'engine.js')], { type: 'application/javascript' })));
-    node = new AudioWorkletNode(ctx, 'nacre', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node = new AudioWorkletNode(ctx, 'mica', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -6; comp.knee.value = 4; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.15;
     node.connect(comp); comp.connect(ctx.destination); node.port.onmessage = onEngine; dirtyP = true; dirtyT = true; tSent = 0; push(); await ctx.resume(); $('wake').style.display = 'none';
   } catch (err) { $('wakeMsg').textContent = 'Audio could not start here: ' + (err && err.message ? err.message : err); } }
@@ -366,4 +366,4 @@ $('bWake').addEventListener('click', wake);
 let tPrev = performance.now();
 function frame() { const now = performance.now(), dt = Math.min(0.1, (now - tPrev) / 1000); tPrev = now; playMotion(now, dt); heal(dt); learnWatch(); push(); if (!node) { viz.pos = P.pos; } if (page === 0) render(); paintLive(); requestAnimationFrame(frame); }
 touch(); paintOrbs(); paintTool(); paintAlts(); paintMotion(); paintMenu(); for (const p of PAINT) p(); frame();
-if (window.nacreNative) wake();
+if (window.micaNative) wake();

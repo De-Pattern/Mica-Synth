@@ -1,4 +1,4 @@
-// nacre engine (AudioWorklet). A table of spectra (64 frames of 128 partial levels) is read at a moving position, passed through
+// mica engine (AudioWorklet). A table of spectra (64 frames of 128 partial levels) is read at a moving position, passed through
 // four alterants, and sounded two ways at once: as partials (wavetables rebuilt from the spectrum) and as bells (a bank of
 // resonators tuned to its loudest partials, struck or bowed). Then a filter with drive per voice, and four effects in a row:
 // tape, taps, room, squash. Two LFOs, a clock and a sixteen-node sequence run here too, so they keep time to the sample.
@@ -164,7 +164,7 @@ class Voice {
     this.burst = (0.004 + 0.012 * (1 - P.hit)) * SR; this.bLen = this.burst; }
 }
 
-class Nacre extends AudioWorkletProcessor {
+class Mica extends AudioWorkletProcessor {
   constructor() { super(); this.P = null; this.T = new Float32Array(NF * NP); this.v = []; for (let i = 0; i < MAXV; i++) this.v.push(new Voice()); this.serial = 0;
     this.tape = new Tape(); this.taps = new Taps(); this.room = new Room(); this.sq = new Squash(); this.l1 = new Lfo(); this.l2 = new Lfo(); this.m1 = 0; this.md = new Float32Array(8); this.tq = {};
     this.spec = new Float32Array(NP); this.tmp = new Float32Array(NP); this.re = new Float32Array(TS); this.im = new Float32Array(TS);
@@ -239,4 +239,4 @@ class Nacre extends AudioWorkletProcessor {
     if (this.vz >= SR / 30) { this.vz = 0; this.port.postMessage({ type: 'viz', rms: this.rms, active: Math.round(act / n), pos: this.pos, spec: Array.from(this.spec), si: this.si, node: this.node, l1: this.m1, l2: this.l2.v, gr: X.comp.on ? this.sq.gr : 0, dip: X.tape.on ? this.tape.dip : 0 }); }
     return true; }
 }
-registerProcessor('nacre', Nacre);
+registerProcessor('mica', Mica);
