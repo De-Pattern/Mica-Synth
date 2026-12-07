@@ -1,65 +1,16 @@
 // nacre engine (AudioWorklet). A table of spectra (64 frames of 128 partial levels) is read at a moving position, passed through
 // four alterants, and sounded two ways at once: as partials (wavetables rebuilt from the spectrum) and as bells (a bank of
-// resonators tuned to its loudest partials, struck or bowed).
-const SR = sampleRate, TAU = Math.PI * 2, MAXV = 8, NP = 128, NF = 64, TS = 1024, HOP = 512, NB = 24, MIP = [128, 90, 64, 45, 32, 22, 16, 8, 4];
+// resonators tuned to its loudest partials, struck or bowed). Then a filter with drive per voice, and four effects in a row:
+// tape, taps, room, squash. Two LFOs, a clock and a sixteen-node sequence run here too, so they keep time to the sample.
+const SR = sampleRate, TAU = Math.PI * 2, MAXV = 8, NP = 128, NF = 64, TS = 1024, HOP = 512, CT = 32, NB = 24, MIP = [128, 90, 64, 45, 32, 22, 16, 8, 4];
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 function ft(x) { if (x > 3) return 1; if (x < -3) return -1; const x2 = x * x; return x * (27 + x2) / (27 + 9 * x2); }
+const SCALES = [[0, 2, 3, 5, 7, 8, 10], [0, 2, 4, 5, 7, 9, 11], [0, 2, 3, 5, 7, 9, 10], [0, 3, 5, 7, 10], [0, 2, 4, 7, 9], [0, 2, 4, 6, 8, 10], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]];
 class SVF { constructor() { this.a = 0; this.b = 0; this.k = 1; this.a1 = 1; this.a2 = 0; this.a3 = 0; this.lp = 0; this.bp = 0; this.hp = 0; }
   set(f, q) { f = clamp(f, 16, SR * 0.45); const g = Math.tan(Math.PI * f / SR); this.k = 1 / q; this.a1 = 1 / (1 + g * (g + this.k)); this.a2 = g * this.a1; this.a3 = g * this.a2; }
   tick(x) { const v3 = x - this.b, v1 = this.a1 * this.a + this.a2 * v3, v2 = this.b + this.a2 * this.a + this.a3 * v3;
     this.a = 2 * v1 - this.a; this.b = 2 * v2 - this.b; this.lp = v2; this.bp = v1; this.hp = x - this.k * v1 - v2; return v2; }
   out(md) { return md === 0 ? this.lp : md === 1 ? this.bp * this.k * 0.7 : md === 2 ? this.hp : this.lp + this.hp; } }
-class Fx {
-  constructor() { this.l = 0; this.r = 0; this.f0 = 220;
-    const M = 12000; this.M = M; this.st = [0, 1, 2].map(() => ({ buf: new Float32Array(M), w: 0, ph: 0, held: 0, li: 0, lo: 0, bp: new SVF(), t: 0.3, mul: 1, tm: 0 })); this.bK = -9; this.dIn = 0; this.dOut = 0; this.dMk = 1.6;
-    this.tc = new Float32Array(4096); this.tw = 0; this.tLp = 0; this.fb = 0;
-    // cuts
-    this.cap = (SR * 2.6) | 0; this.mL = new Float32Array(this.cap); this.mR = new Float32Array(this.cap); this.cw = 0; this.cs = 0; this.fl = 0; this.cp = 0; this.left = 0; this.fade = 32; this.rev = false; this.duck = 0;
-    // plate after Dattorro (1997), figure-of-eight tank, full rate, size scales every delay
-    const p2 = n => { let m = 64; while (m < n) m <<= 1; return m; }, k = SR / 29761 * 1.6, D = n => { const m = p2(Math.ceil(n * k) + 64); return { b: new Float32Array(m), i: 0, m: m - 1 }; };
-    this.pre = { b: new Float32Array(p2(SR * 0.26)), i: 0, m: p2(SR * 0.26) - 1 }; this.iap = [142, 107, 379, 277].map(D);
-    this.mA = D(672); this.dA1 = D(4453); this.aA = D(1800); this.dA2 = D(3720); this.mB = D(908); this.dB1 = D(4217); this.aB = D(2656); this.dB2 = D(3163);
-    this.gE = 0; this.gH = 0; this.gG = 1; this.bw = 0; this.dmA = 0; this.dmB = 0; this.oA = 0; this.oB = 0; this.mph = 0; this.k = SR / 29761; }
-  rd(d, off) { return d.b[(d.i - (off | 0)) & d.m]; }
-  ap(d, x, g, len) { const z = d.b[(d.i - (len | 0)) & d.m], v = x - g * z; d.b[d.i] = v; d.i = (d.i + 1) & d.m; return z + g * v; }
-  dl(d, x, len) { const z = d.b[(d.i - (len | 0)) & d.m]; d.b[d.i] = x; d.i = (d.i + 1) & d.m; return z; }
-  dly(q) { const bk = q.band * 10 + q.width; if (bk !== this.bK) { this.bK = bk; const Q = 0.6 * Math.pow(10, q.width); this.bG = Math.pow(Q / 1.2, 0.45); for (let i = 0; i < 3; i++) this.st[i].bp.set([250, 1000, 4000][i] * Math.pow(2, q.band * 2), Q); }
-    const M = this.M, x = (this.l + this.r) * 0.5 * Math.pow(10, (q.inp || 0) / 20) + this.fb; let sum = 0, wl = 0, wr = 0;
-    for (let i = 0; i < 3; i++) { const s = this.st[i]; s.bp.tick(x); const band = s.bp.bp * s.bp.k * this.bG;
-      if (q.scatter > 0.01) { if ((s.tm -= 1 / SR) <= 0) { s.tm = 0.08 + Math.random() * 0.5; s.mul = Math.random() < q.scatter ? [0.5, 0.75, 1.5, 2, 1][(Math.random() * 5) | 0] : 1; } } else s.mul = 1;
-      const tgt = clamp(q.time * (1 + q.spread * (i === 1 ? 0.33 : i === 2 ? 0.77 : 0)) * s.mul, 0.02, 1.6); s.t += (tgt - s.t) * 0.0006;
-      const fs = M / s.t, a = 1 - Math.exp(-TAU * Math.min(0.42 * fs, 15000) / SR), bits = Math.pow(2, clamp(13 - s.t * 5, 7, 12));
-      s.li += (band - s.li) * a; s.ph += fs / SR; let guard = 0;
-      while (s.ph >= 1 && guard++ < 16) { s.ph -= 1; s.held = s.buf[s.w]; s.buf[s.w] = Math.round(s.li * bits) / bits; s.w = (s.w + 1) % M; } if (s.ph > 1) s.ph = 0;
-      s.lo += (s.held - s.lo) * a; sum += s.lo; wl += s.lo * (i === 0 ? 1 : i === 1 ? 0.6 : 0.15); wr += s.lo * (i === 2 ? 1 : i === 1 ? 0.6 : 0.15); }
-    this.fb = ft(sum * q.fb * 0.62);
-    // level: the echoes are held near the loudness of what is fed in, so more wet does not mean quieter
-    const dm = (this.l + this.r) * 0.5, wm = (wl + wr) * 0.5; this.dIn += (dm * dm - this.dIn) * 0.00004; this.dOut += (wm * wm - this.dOut) * 0.00004; if (this.dIn > 2e-6 && this.dOut > 1e-9) this.dMk += (clamp(Math.sqrt(this.dIn / this.dOut), 0.6, 8) - this.dMk) * 0.0002;
-    const m = q.mix, dg = Math.cos(m * 1.5708), wg = Math.sin(m * 1.5708) * this.dMk; this.l = this.l * dg + ft(wl * wg * 0.7) / 0.7; this.r = this.r * dg + ft(wr * wg * 0.7) / 0.7; }
-  cutNow(q) { const ch = q.chaos, size = 0.008 * Math.pow(40, q.size) * (1 + (Math.random() - 0.5) * ch); this.fl = Math.max(32, (size * SR) | 0);
-    const reach = Math.min(this.cap - this.fl - 8, ((0.1 + ch * 1.8) * SR) | 0), back = this.fl + ((Math.random() * Math.max(0, reach - this.fl)) | 0);
-    this.cs = this.cw - back; while (this.cs < 0) this.cs += this.cap; this.rev = Math.random() < ch * 0.6; this.cp = 0; this.left = this.fl * (1 + ((Math.random() * (1 + ch * 9)) | 0)); this.fade = Math.min(this.fl >> 1, 24 + ((1 - ch) * 0.3 * this.fl | 0)); }
-  cut(q) { this.mL[this.cw] = this.l; this.mR[this.cw] = this.r; this.cw = (this.cw + 1) % this.cap;
-    if (this.left <= 0 && Math.random() < q.amount * q.amount * 14 / SR) this.cutNow(q);
-    const tgt = this.left > 0 ? q.mix : 0; this.duck += (tgt - this.duck) * 0.02;
-    if (this.left > 0) { const p = this.rev ? this.fl - 1 - this.cp : this.cp, idx = (this.cs + p) % this.cap, e = Math.min(1, (this.cp + 1) / this.fade, (this.fl - this.cp) / this.fade);
-      this.l = this.l * (1 - this.duck) + this.mL[idx] * e * (0.5 + 0.5 * q.mix); this.r = this.r * (1 - this.duck) + this.mR[idx] * e * (0.5 + 0.5 * q.mix); if (++this.cp >= this.fl) this.cp = 0; this.left--; }
-    else if (this.duck > 1e-4) { this.l *= 1 - this.duck; this.r *= 1 - this.duck; } }
-  plate(q) { const sz = (0.35 + q.size * 1.25) * this.k, L = n => Math.max(1, (n * sz) | 0), dec = 0.15 + q.decay * 0.84, dmp = q.damp * 0.85, id1 = 0.75 * q.diff / 0.7, id2 = 0.625 * q.diff / 0.7, dd1 = Math.min(0.72, q.diff), dd2 = clamp(dec + 0.15, 0.25, 0.5);
-    const din = (this.l + this.r) * 0.5, ad = din < 0 ? -din : din; this.gE += (ad - this.gE) * (ad > this.gE ? 0.05 : 0.002);
-    if (q.gate > 0.01) { if (this.gE > 0.004 + q.gate * 0.05) this.gH = (0.03 + (1 - q.gate) * 0.5) * SR; const open = this.gH > 0 ? 1 : 0; if (this.gH > 0) this.gH--; this.gG += (open - this.gG) * (open ? 0.02 : 0.0012 + q.gate * 0.004); } else this.gG = 1;
-    let x = this.dl(this.pre, din, Math.max(1, (q.pre * SR) | 0)); this.bw += (x - this.bw) * 0.9; x = this.bw;
-    x = this.ap(this.iap[0], x, id1, L(142)); x = this.ap(this.iap[1], x, id1, L(107)); x = this.ap(this.iap[2], x, id2, L(379)); x = this.ap(this.iap[3], x, id2, L(277));
-    this.mph += (0.3 + q.mod * 1.5) / SR; if (this.mph > 1) this.mph -= 1; const ex = q.mod * 16 * sz * Math.sin(TAU * this.mph), ex2 = q.mod * 16 * sz * Math.cos(TAU * this.mph);
-    let a = this.ap(this.mA, x + dec * this.oB, -dd1, L(672) + ex); a = this.dl(this.dA1, a, L(4453)); this.dmA += (a - this.dmA) * (1 - dmp); a = this.ap(this.aA, this.dmA * dec, dd2, L(1800)); const oA = this.dl(this.dA2, a, L(3720));
-    let b = this.ap(this.mB, x + dec * this.oA, -dd1, L(908) + ex2); b = this.dl(this.dB1, b, L(4217)); this.dmB += (b - this.dmB) * (1 - dmp); b = this.ap(this.aB, this.dmB * dec, dd2, L(2656)); const oB = this.dl(this.dB2, b, L(3163));
-    this.oA = ft(oA); this.oB = ft(oB);
-    const yl = 0.6 * (this.rd(this.dB1, L(266)) + this.rd(this.dB1, L(2974)) - this.rd(this.aB, L(1913)) + this.rd(this.dB2, L(1996)) - this.rd(this.dA1, L(1990)) - this.rd(this.aA, L(187)) - this.rd(this.dA2, L(1066)));
-    const yr = 0.6 * (this.rd(this.dA1, L(353)) + this.rd(this.dA1, L(3627)) - this.rd(this.aA, L(1228)) + this.rd(this.dA2, L(2673)) - this.rd(this.dB1, L(2111)) - this.rd(this.aB, L(335)) - this.rd(this.dB2, L(121)));
-    const m = q.mix, dg = Math.cos(m * 1.5708), wg = Math.sin(m * 1.5708) * 0.8 * this.gG; this.l = this.l * dg + yl * wg; this.r = this.r * dg + yr * wg; }
-  tick(l, r, p) { this.l = l; this.r = r; if (p.dly.on) this.dly(p.dly); if (p.cut.on) this.cut(p.cut); if (p.plate.on) this.plate(p.plate); }
-}
-
 // in-place complex FFT, forward kernel; the tables are built with it as an inverse transform of a conjugate-symmetric spectrum
 const BR = (() => { const r = new Uint16Array(TS); for (let i = 0; i < TS; i++) { let x = i, y = 0; for (let b = 1; b < TS; b <<= 1) { y = (y << 1) | (x & 1); x >>= 1; } r[i] = y; } return r; })();
 const CS = new Float32Array(TS / 2), SN = new Float32Array(TS / 2); for (let i = 0; i < TS / 2; i++) { CS[i] = Math.cos(TAU * i / TS); SN[i] = Math.sin(TAU * i / TS); }
@@ -82,10 +33,121 @@ const ALT = [null,
   (m, a, p) => { const e = Math.pow(2, (p - 0.5) * 5 * a); let mx = 1e-6; for (let k = 0; k < NP; k++) if (m[k] > mx) mx = m[k]; for (let k = 0; k < NP; k++) m[k] = mx * Math.pow(m[k] / mx, e); }   // contrast
 ];
 
+
+// The drive: a pentode pushed past its grid, after the valve distortion boxes. The top half rounds over early, the bottom half
+// holds on and then flattens, so it makes even and odd harmonics together and thickens before it breaks up. d is 0 to 1.
+function pent(x, d) { const g = 1 + d * d * 28, u = x * g * 2.2; const y = u > 0 ? u / (1 + 0.85 * u) : ft(u * 0.75) * 1.25; return y * 0.42 / Math.sqrt(g); }
+// an op-amp stage running into its supply rails: straight, then abruptly flat, a little lower on the negative side
+function rail(x) { const p = x > 0 ? x : -x * 1.09, p2 = p * p, y = p / Math.pow(1 + p2 * p2 * p2, 1 / 6); return x > 0 ? y : -y / 1.09; }
+
+// keeps a wet signal as loud as the dry one it came from, slowly, so turning an effect up does not turn the sound up or down
+class Match { constructor(lo, hi) { this.d = 1e-6; this.w = 1e-6; this.g = 1; this.lo = lo || 0.25; this.hi = hi || 4; this.n = 0; }
+  tick(d2, w2) { if (d2 > 1e-7) { this.d += (d2 - this.d) * 0.00004; this.w += (w2 - this.w) * 0.00004; } if (++this.n >= 64) { this.n = 0; this.g += (clamp(Math.sqrt(this.d / (this.w + 1e-9)), this.lo, this.hi) - this.g) * 0.02; } return this.g; } }
+
+// ---------- tape: a reel that drags on every strike and catches up after, a second head for doubling, a four-track's input stage ----------
+class Tape { constructor() { this.N = 1 << 17; this.L = new Float32Array(this.N); this.R = new Float32Array(this.N); this.w = 0; this.lag = 96; this.dip = 0; this.ef = 0; this.es = 0; this.cool = 0; this.wp = 0; this.rw = 0; this.rt = 0; this.rc = 0;
+    this.h1l = 0; this.h1r = 0; this.c1l = 0; this.c1r = 0; this.h2l = 0; this.h2r = 0; this.c2l = 0; this.c2r = 0; this.lpl = 0; this.lpr = 0; this.m = new Match(0.2, 5); this.l = 0; this.r = 0; this.hk = 1 - Math.exp(-TAU * 28 / SR); }
+  rd(b, pos) { const N = this.N, i = Math.floor(pos), f = pos - i, a = b[i & (N - 1)], c = b[(i + 1) & (N - 1)]; return a + (c - a) * f; }
+  tick(l, r, q) { const dl = l, dr = r;
+    if (q.pre > 0.005) { // trim into the first op-amp, then the channel stage; each clips on its rails, with the coupling capacitors between
+      const g1 = Math.pow(10, q.pre * 44 / 20) * 3, g2 = 1.4 + q.pre * 2.2; this.c1l += (l - this.c1l) * this.hk; this.c1r += (r - this.c1r) * this.hk; let a = rail((l - this.c1l) * g1), b = rail((r - this.c1r) * g1);
+      this.c2l += (a - this.c2l) * this.hk; this.c2r += (b - this.c2r) * this.hk; a = rail((a - this.c2l) * g2); b = rail((b - this.c2r) * g2); const mk = 0.3 / (1 + q.pre * 1.2), x = Math.min(1, q.pre * 6); l = l * (1 - x) + a * mk * x; r = r * (1 - x) + b * mk * x; }
+    const N = this.N; this.L[this.w] = l; this.R[this.w] = r;
+    // a strike grabs the reel: speed drops, then lets go by its weight; the head falls behind and then runs a little fast to catch up
+    const a = (l < 0 ? -l : l) + (r < 0 ? -r : r); this.ef += (a - this.ef) * 0.02; this.es += (a - this.es) * 0.0004; if (this.cool > 0) this.cool--;
+    if (q.drag > 0.005 && this.cool <= 0 && this.ef > this.es * 1.7 + 0.008) { this.dip = Math.max(this.dip, q.drag); this.cool = 0.09 * SR; }
+    this.dip *= Math.exp(-1 / ((0.06 + q.weight * q.weight * 1.6) * SR));
+    if (--this.rc <= 0) { this.rc = (0.05 + Math.random() * 0.3) * SR; this.rt = Math.random() * 2 - 1; } this.rw += (this.rt - this.rw) * 0.00015; this.wp += 0.55 / SR; if (this.wp > 1) this.wp -= 1;
+    const base = 96, behind = this.lag - base, spd = 1 - this.dip * 0.5 - q.drag * 0.02 * (1 + this.rw) + (1 - this.dip) * Math.min(0.14, behind / SR * 3.5);
+    this.lag = clamp(this.lag + 1 - spd, base, N - 4096); const pos = this.w - this.lag - q.drag * 22 * (1 + Math.sin(TAU * this.wp)) + N * 2;
+    let yl = this.rd(this.L, pos), yr = this.rd(this.R, pos);
+    if (q.dbl > 0.005) { const p2 = pos - (0.002 + q.lag * 0.06) * SR - 60 * (1 + this.rw) * (0.3 + q.lag), sl = this.rd(this.L, p2), sr = this.rd(this.R, p2), k = q.dbl * 0.9; yl = yl * (1 - k * 0.25) + sr * k; yr = yr * (1 - k * 0.25) + sl * k; }
+    this.lpl += (yl - this.lpl) * 0.72; this.lpr += (yr - this.lpr) * 0.72; yl = this.lpl; yr = this.lpr; this.w = (this.w + 1) & (N - 1);
+    const g = this.m.tick(dl * dl + dr * dr, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * g; this.l = dl * cg + yl * sg; this.r = dr * cg + yr * sg; } }
+
+// ---------- taps: one delay line read at up to sixteen points, bunched, tapered, smeared ----------
+class Taps { constructor() { this.N = 1 << 18; this.b = new Float32Array(this.N); this.w = 0; this.fb = 0; this.lp = 0; this.pos = new Float32Array(16); this.g = new Float32Array(16); this.pan = new Float32Array(16); this.mph = new Float32Array(16); this.mrt = new Float32Array(16); for (let i = 0; i < 16; i++) { this.mph[i] = Math.random(); this.mrt[i] = 0.13 + Math.random() * 0.5; }
+    this.a = [113, 337, 151, 269].map(n => ({ b: new Float32Array(512), i: 0, n })); this.nrm = 1; this.n = 0; this.c = 0; this.l = 0; this.r = 0; this.m = new Match(0.35, 2.8); }
+  set(q) { const n = this.n = clamp(Math.round(q.n), 1, 16), e = Math.pow(2, (q.spread - 0.5) * 4), k = Math.abs(q.taper - 0.5) * 5; let s = 0;
+    for (let i = 0; i < n; i++) { const x = (i + 1) / n; this.pos[i] = Math.max(32, q.len * SR * Math.pow(x, e)); const g = q.taper > 0.5 ? Math.pow(1 - x + 1 / n, k) : Math.pow(x, k); this.g[i] = g; s += g * g; this.pan[i] = n > 1 ? 0.5 + (i % 2 ? 0.5 : -0.5) * q.width * (0.4 + 0.6 * x) : 0.5; }
+    this.nrm = Math.sqrt(Math.max(0.05, 1 - q.fb * q.fb * 0.8)) / Math.sqrt(s); }
+  ap(a, x, g) { const y = a.b[a.i], v = x + y * g; a.b[a.i] = v; if (++a.i >= a.n) a.i = 0; return y - v * g; }
+  tick(l, r, q) { if (--this.c <= 0) { this.c = 64; this.set(q); } const N = this.N, m1 = N - 1, x = (l + r) * 0.5 + this.fb * q.fb * 0.9; this.b[this.w] = x; let yl = 0, yr = 0, last = 0;
+    const sm = q.slurm * 0.004 * SR;
+    for (let i = 0; i < this.n; i++) { let p = this.pos[i]; if (sm > 1) { this.mph[i] += this.mrt[i] / SR; if (this.mph[i] > 1) this.mph[i] -= 1; p += sm * (1 + Math.sin(TAU * this.mph[i])); }
+      const fp = this.w - p + N, ip = fp | 0, f = fp - ip, v = (this.b[ip & m1] * (1 - f) + this.b[(ip + 1) & m1] * f) * this.g[i]; last = v; yl += v * (1 - this.pan[i]); yr += v * this.pan[i]; }
+    this.lp += (last / (this.g[this.n - 1] || 1) - this.lp) * 0.55; this.fb = ft(this.lp); this.w = (this.w + 1) & m1; yl *= this.nrm * 1.41; yr *= this.nrm * 1.41;
+    if (q.slurm > 0.01) { const c = q.slurm * 0.62; yl = this.ap(this.a[0], this.ap(this.a[1], yl, c), c); yr = this.ap(this.a[2], this.ap(this.a[3], yr, c), c); }
+    const g = this.m.tick(l * l + r * r, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * g; this.l = l * cg + yl * sg; this.r = r * cg + yr * sg; } }
+
+// ---------- room: eight delay lines feeding each other, thin in the lows and open on top; fog, grain and age bend it ----------
+class Room { constructor() { const mk = n => ({ b: new Float32Array(n), i: 0, n }); this.ms = [23.1, 29.7, 34.3, 41.9, 47.1, 53.3, 61.7, 67.9]; this.d = this.ms.map(() => ({ b: new Float32Array(16384), w: 0, lp: 0, hp: 0 }));
+    this.fa = [311, 373, 419, 467, 523, 577, 631, 683].map(mk); this.ia = [227, 173, 611, 449].map(mk); this.y = new Float32Array(8); this.v = new Float32Array(8); this.env = 0; this.mp = 0;
+    this.GN = 1 << 16; this.gl = new Float32Array(this.GN); this.gr = new Float32Array(this.GN); this.gw = 0; this.gs = []; for (let i = 0; i < 8; i++) this.gs.push({ on: false, p: 0, inc: 1, n: 0, len: 1, pan: 0.5 }); this.gt = 0;
+    this.hold = 0; this.hl = 0; this.hr = 0; this.bl = 0; this.br = 0; this.cl = 0; this.cr = 0; this.cb = new Float32Array(4096); this.ci = 0; this.al = 0; this.ar = 0; this.m = new Match(0.3, 3); this.l = 0; this.r = 0; }
+  ap(a, x, g) { const y = a.b[a.i], v = x + y * g; a.b[a.i] = v; if (++a.i >= a.n) a.i = 0; return y - v * g; }
+  tick(l, r, q) { let il = l, ir = r; const gn = q.grain, GM = this.GN - 1;
+    if (gn > 0.01) { // grain: the sound going in is cut into overlapping pieces from the last second, some an octave off, and scattered
+      this.gl[this.gw] = l; this.gr[this.gw] = r; this.gw = (this.gw + 1) & GM; if (--this.gt <= 0) { this.gt = SR / (6 + gn * 34) * (0.5 + Math.random()); const s = this.gs.find(x => !x.on);
+        if (s) { const o = Math.random(); s.on = true; s.inc = (o < 0.12 * gn ? 0.5 : o > 1 - 0.14 * gn ? 2 : 1) * (1 + (Math.random() - 0.5) * 0.02 * gn); s.len = (0.04 + Math.random() * 0.16) * SR; s.n = 0; s.p = this.gw - s.len * s.inc - Math.random() * 0.7 * SR * gn - 64 + this.GN * 2; s.pan = Math.random(); } }
+      let cl = 0, cr = 0; for (let i = 0; i < 8; i++) { const s = this.gs[i]; if (!s.on) continue; const w = 0.5 - 0.5 * Math.cos(TAU * s.n / s.len), ip = s.p | 0, f = s.p - ip, a = this.gl[ip & GM] * (1 - f) + this.gl[(ip + 1) & GM] * f, b = this.gr[ip & GM] * (1 - f) + this.gr[(ip + 1) & GM] * f;
+        cl += a * w * (1 - s.pan * 0.7); cr += b * w * (0.3 + s.pan * 0.7); s.p += s.inc; if (++s.n >= s.len) s.on = false; }
+      il = l * (1 - gn * 0.8) + cl * gn * 1.1; ir = r * (1 - gn * 0.8) + cr * gn * 1.1; }
+    const ag = q.age; if (ag > 0.01) { const c = this.cb[this.ci]; this.cb[this.ci] = (il + ir) * 0.5 + c * 0.5 * ag; if (++this.ci >= 1771) this.ci = 0; il += c * 0.45 * ag; ir -= c * 0.45 * ag; }   // the cheap unit's boing
+    const ig = 0.6 + q.fog * 0.14; let x0 = this.ap(this.ia[1], this.ap(this.ia[0], il, ig), ig), x1 = this.ap(this.ia[3], this.ap(this.ia[2], ir, ig), ig);
+    const sz = 0.35 + q.size * 1.5, t60 = 0.25 * Math.pow(48, q.decay), fg = q.fog, dk = 0.82 - gn * 0.4 - ag * 0.25, y = this.y, v = this.v; this.mp += 0.31 / SR; if (this.mp > 1) this.mp -= 1; const md = Math.sin(TAU * this.mp);
+    let e = 0;
+    for (let i = 0; i < 8; i++) { const D = this.d[i], len = this.ms[i] * 0.001 * SR * sz, rp = D.w - len - (i < 2 ? 5 * (i ? md : -md) + 6 : 0) - fg * this.env * 90 + 16384 * 2, ip = rp | 0, f = rp - ip; let s = D.b[ip & 16383] * (1 - f) + D.b[(ip + 1) & 16383] * f;
+      D.lp += (s - D.lp) * dk; D.hp += (D.lp - D.hp) * 0.012; s = D.lp - D.hp * 0.85;                               // open top, thin lows
+      if (fg > 0.01) { s = this.ap(this.fa[i], s, fg * 0.68); s = s * (1 - fg * 0.6) + ft(s * 4) * 0.25 * fg * 0.6 * 1.6; }   // fog: disperse, then press
+      y[i] = s * Math.pow(10, -3 * len / SR / t60); e += s * s; }
+    this.env += (Math.min(1, Math.sqrt(e) * 1.5) - this.env) * 0.0008;
+    // a Hadamard mix of the eight lines
+    let a0 = y[0] + y[1], a1 = y[0] - y[1], a2 = y[2] + y[3], a3 = y[2] - y[3], a4 = y[4] + y[5], a5 = y[4] - y[5], a6 = y[6] + y[7], a7 = y[6] - y[7];
+    let b0 = a0 + a2, b1 = a1 + a3, b2 = a0 - a2, b3 = a1 - a3, b4 = a4 + a6, b5 = a5 + a7, b6 = a4 - a6, b7 = a5 - a7;
+    v[0] = b0 + b4; v[1] = b1 + b5; v[2] = b2 + b6; v[3] = b3 + b7; v[4] = b0 - b4; v[5] = b1 - b5; v[6] = b2 - b6; v[7] = b3 - b7;
+    for (let i = 0; i < 8; i++) { const D = this.d[i]; D.b[D.w] = v[i] * 0.35355 + (i & 1 ? x1 : x0) * 0.5; D.w = (D.w + 1) & 16383; }
+    let yl = (y[0] + y[2] - y[5] + y[7]) * 0.5, yr = (y[1] + y[3] - y[4] + y[6]) * 0.5;
+    this.al += (yl - this.al) * 0.45; this.ar += (yr - this.ar) * 0.45; yl += (yl - this.al) * 0.9; yr += (yr - this.ar) * 0.9;   // air
+    if (ag > 0.01) { // age: a narrow band, a slow converter with half the bits, hiss
+      this.bl += (yl - this.bl) * (0.9 - ag * 0.62); this.br += (yr - this.br) * (0.9 - ag * 0.62); this.cl += (this.bl - this.cl) * (0.004 + ag * 0.03); this.cr += (this.br - this.cr) * (0.004 + ag * 0.03);
+      if (--this.hold <= 0) { this.hold = 1 + Math.round(ag * 3); const st = Math.pow(2, -(15 - ag * 9)) * 2, n = (Math.random() - 0.5) * st; this.hl = Math.round((this.bl - this.cl + n) / st) * st; this.hr = Math.round((this.br - this.cr - n) / st) * st; }
+      yl = yl * (1 - Math.min(1, ag * 3)) + this.hl * Math.min(1, ag * 3) * 1.3; yr = yr * (1 - Math.min(1, ag * 3)) + this.hr * Math.min(1, ag * 3) * 1.3; }
+    const g = this.m.tick(l * l + r * r, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * g; this.l = l * cg + yl * sg; this.r = r * cg + yr * sg; } }
+
+// ---------- squash: a FET limiter that listens to its own output, pushed much too hard ----------
+class Squash { constructor() { this.env = 0; this.slow = 0; this.g = 1; this.yl = 0; this.yr = 0; this.m = new Match(0.1, 12); this.l = 0; this.r = 0; this.gr = 0; }
+  tick(l, r, q) { const s = q.squish, ing = 1 + s * s * 40, T = 0.18, R = 4 + s * 16, xl = l * ing, xr = r * ing;
+    const a = Math.max(this.yl < 0 ? -this.yl : this.yl, this.yr < 0 ? -this.yr : this.yr), rel = Math.exp(-1 / ((0.03 + q.rel * q.rel * 0.9) * SR));
+    if (a > this.env) this.env += (a - this.env) * 0.35; else this.env = a + (this.env - a) * rel;                    // attack in a few samples
+    const over = this.env > T ? Math.log(this.env / T) * (R - 1) : 0; this.slow += (over * 0.35 - this.slow) * (over * 0.35 > this.slow ? 0.01 : 0.00002);   // part of the squeeze lets go slowly
+    this.g = Math.exp(-(over + this.slow)); this.gr = over + this.slow; let yl = xl * this.g, yr = xr * this.g; this.yl = yl; this.yr = yr;
+    yl = ft(yl * 1.6 + 0.12 * s * yl * (yl < 0 ? -yl : yl) * 4) * 0.62; yr = ft(yr * 1.6 + 0.12 * s * yr * (yr < 0 ? -yr : yr) * 4) * 0.62;                 // the FET's own colour
+    const g = this.m.tick(l * l + r * r, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * g; this.l = l * cg + yl * sg; this.r = r * cg + yr * sg; } }
+
+// ---------- the two LFOs ----------
+const WV = (i, p) => i === 0 ? Math.sin(TAU * p) : i === 1 ? 1 - 4 * Math.abs(p - 0.5) : i === 2 ? 2 * p - 1 : p < 0.5 ? 1 : -1;
+class Lfo { constructor() { this.p = 0; this.h0 = 0; this.h1 = Math.random() * 2 - 1; this.ev = 0; this.sp = 0; this.left = 0; this.gap = 0; this.next = 0; this.v = 0; }
+  // main: sine, triangle, ramp, square, stepped random, random more and more slewed, then dust: loose sparse clusters of spikes to tight dense ones
+  main(rate, s, dt) { this.ev = 0; const dust = s > 0.8; this.p += rate * dt; if (this.p >= 1) { this.p -= Math.floor(this.p); this.h0 = this.h1; this.h1 = Math.random() * 2 - 1; if (!dust) this.ev = 1; }
+    const p = this.p; if (dust) { const u = (s - 0.8) / 0.2; this.sp *= Math.exp(-dt / 0.03); this.next -= dt;
+      if (this.left > 0) { this.gap -= dt; if (this.gap <= 0) { this.sp = 1; this.ev = 1; this.left--; this.gap = (0.22 - 0.19 * u) / Math.max(0.4, rate) * (0.3 + Math.random() * 1.4 * (1 - u * 0.7)); } }
+      else if (this.next <= 0) { this.left = 1 + Math.floor(Math.random() * (2 + u * 10)); this.gap = 0; this.next = (0.4 + Math.random() * 1.6) * (1 - 0.55 * u) / Math.max(0.05, rate); }
+      return this.v = this.sp; }
+    if (s < 0.45) { const x = s / 0.15, i = Math.min(2, Math.floor(x)), f = x - i; return this.v = WV(i, p) * (1 - f) + WV(i + 1, p) * f; }
+    if (s < 0.55) { const f = (s - 0.45) / 0.1; return this.v = WV(3, p) * (1 - f) + this.h1 * f; }
+    const sl = (s - 0.55) / 0.25, e = p * p * (3 - 2 * p), sm = this.h0 + (this.h1 - this.h0) * e; return this.v = this.h1 * (1 - sl) + sm * sl; }
+  // second: the same shapes, ending in stepped random and then slewed random
+  second(rate, s, dt) { this.p += rate * dt; if (this.p >= 1) { this.p -= Math.floor(this.p); this.h0 = this.h1; this.h1 = Math.random() * 2 - 1; } const p = this.p;
+    if (s < 0.6) { const x = s / 0.2, i = Math.min(2, Math.floor(x)), f = x - i; return this.v = WV(i, p) * (1 - f) + WV(i + 1, p) * f; }
+    if (s < 0.8) { const f = (s - 0.6) / 0.2; return this.v = WV(3, p) * (1 - f) + this.h1 * f; }
+    const sl = (s - 0.8) / 0.2, e = p * p * (3 - 2 * p); return this.v = this.h1 * (1 - sl) + (this.h0 + (this.h1 - this.h0) * e) * sl; } }
+
 class Voice {
-  constructor() { this.on = false; this.gate = false; this.note = -1; this.age = 0; this.f = 0; this.ph = new Float32Array(5); this.inc = new Float32Array(5); this.env = 0; this.st = 0; this.mip = 0; this.vel = 0; this.hold = 1;
-    this.bi = new Int16Array(NB); this.c1 = new Float32Array(NB); this.c2 = new Float32Array(NB); this.y1 = new Float32Array(NB); this.y2 = new Float32Array(NB); this.bg = new Float32Array(NB); this.bt = new Float32Array(NB); this.sw = new Float32Array(NB); this.bn = 0; this.burst = 0; this.flt = new SVF(); this.fR = new SVF(); this.lp = 0; }
-  start(n, vel, P, spec, serial) { this.on = true; this.gate = true; this.note = n; this.age = serial; this.vel = vel; this.f = 440 * Math.pow(2, (n - 69) / 12); this.st = 0; this.hold = 1;
+  constructor() { this.on = false; this.gate = false; this.seq = false; this.note = -1; this.age = 0; this.f = 0; this.ph = new Float32Array(5); this.inc = new Float32Array(5); this.env = 0; this.st = 0; this.mip = 0; this.vel = 0; this.hold = 1;
+    this.bi = new Int16Array(NB); this.c1 = new Float32Array(NB); this.c2 = new Float32Array(NB); this.y1 = new Float32Array(NB); this.y2 = new Float32Array(NB); this.bg = new Float32Array(NB); this.bt = new Float32Array(NB); this.sw = new Float32Array(NB); this.bn = 0; this.burst = 0; this.bLen = 1;
+    this.flt = new SVF(); this.fR = new SVF(); this.lp = 0; this.dcl = 0; this.dcr = 0; }
+  start(n, vel, P, spec, serial, seq) { this.on = true; this.gate = true; this.seq = seq; this.note = n; this.age = serial; this.vel = vel; this.f = 440 * Math.pow(2, (n - 69) / 12); this.st = 0; this.hold = 1;
     const mk = Math.floor(0.45 * SR / this.f); this.mip = MIP.length - 1; for (let i = 0; i < MIP.length; i++) if (MIP[i] <= mk) { this.mip = i; break; }
     for (let u = 0; u < 5; u++) this.ph[u] = Math.random();
     // the bells: the loudest partials of the spectrum as it stands, each a resonator; stretch pulls them off the harmonic series
@@ -96,32 +158,51 @@ class Voice {
 }
 
 class Nacre extends AudioWorkletProcessor {
-  constructor() { super(); this.P = null; this.T = new Float32Array(NF * NP); this.v = []; for (let i = 0; i < MAXV; i++) this.v.push(new Voice()); this.fx = new Fx(); this.serial = 0;
+  constructor() { super(); this.P = null; this.T = new Float32Array(NF * NP); this.v = []; for (let i = 0; i < MAXV; i++) this.v.push(new Voice()); this.serial = 0;
+    this.tape = new Tape(); this.taps = new Taps(); this.room = new Room(); this.sq = new Squash(); this.l1 = new Lfo(); this.l2 = new Lfo(); this.m1 = 0;
     this.spec = new Float32Array(NP); this.tmp = new Float32Array(NP); this.re = new Float32Array(TS); this.im = new Float32Array(TS);
-    this.A = MIP.map(() => new Float32Array(TS + 1)); this.B = MIP.map(() => new Float32Array(TS + 1)); this.have = new Uint8Array(MIP.length); this.t = HOP; this.scan = 0; this.aph = new Float32Array(4); this.pos = 0;
+    this.A = MIP.map(() => new Float32Array(TS + 1)); this.B = MIP.map(() => new Float32Array(TS + 1)); this.have = new Uint8Array(MIP.length); this.used = new Uint8Array(MIP.length); this.t = HOP; this.scan = 0; this.aph = new Float32Array(4); this.pos = 0;
+    this.sph = 0; this.si = -1; this.node = -1; this.gateLeft = 0; this.stepLen = SR / 8; this.sinceStep = 0; this.tr = 0; this.tickAcc = 0; this.sinceTick = 9; this.wasRun = 0;
     this.vz = 0; this.rms = 0; this.q = [];
     this.port.onmessage = e => { const d = e.data; if (d.type === 'P') this.P = d.P; else if (d.type === 'T') this.T.set(d.T); else this.q.push(d); }; }
-  spectrum() { const P = this.P, dt = HOP / SR; this.scan += P.scanRate * dt; this.scan -= Math.floor(this.scan);
-    this.pos = clamp(P.pos + P.scanDepth * 0.5 * Math.sin(TAU * this.scan), 0, 1); const x = this.pos * (NF - 1), j = Math.min(NF - 2, Math.floor(x)), f = x - j, T = this.T, m = this.spec, o = j * NP;
+  spectrum() { const P = this.P, dt = HOP / SR; this.scan += P.scanRate * dt; this.scan -= Math.floor(this.scan); const L = P.lfo1, md = L.on ? this.m1 * L.depth : 0;
+    this.pos = clamp(P.pos + P.scanDepth * 0.5 * Math.sin(TAU * this.scan) + (L.dest === 1 ? md * 0.5 : 0), 0, 1); const x = this.pos * (NF - 1), j = Math.min(NF - 2, Math.floor(x)), f = x - j, T = this.T, m = this.spec, o = j * NP;
     for (let k = 0; k < NP; k++) m[k] = T[o + k] * (1 - f) + T[o + NP + k] * f;
     for (let s = 0; s < 4; s++) { const a = P.alt[s]; if (!a || !a.t || a.a < 0.005) continue; this.aph[s] += a.r * a.r * 6 * dt; this.aph[s] -= Math.floor(this.aph[s]);
-      ALT[a.t](m, a.a, clamp(a.p + (a.r > 0.005 ? 0.4 * Math.sin(TAU * this.aph[s]) : 0), 0, 1), this.tmp); }
+      ALT[a.t](m, clamp(a.a + (L.dest === 3 ? md * 0.5 : 0), 0, 1), clamp(a.p + (a.r > 0.005 ? 0.4 * Math.sin(TAU * this.aph[s]) : 0), 0, 1), this.tmp); }
     let e = 0; for (let k = 0; k < NP; k++) { if (!(m[k] >= 0)) m[k] = 0; e += m[k] * m[k]; } const g = Math.pow(1 / (Math.sqrt(e) + 0.02), 0.75) * 0.5; for (let k = 0; k < NP; k++) m[k] *= g; }
   table(mi, dst) { const K = MIP[mi], re = this.re, im = this.im, m = this.spec, br = this.P.breath; re.fill(0); im.fill(0);
     for (let k = 0; k < K; k++) { const a = m[k] * 0.5; if (a < 1e-6) continue; const ph = PH0[k] + br * Math.random() * TAU, s = Math.sin(ph), c = Math.cos(ph); re[k + 1] = a * s; im[k + 1] = -a * c; re[TS - k - 1] = a * s; im[TS - k - 1] = a * c; }
     ifft(re, im); dst.set(re); dst[TS] = re[0]; }
-  update() { this.spectrum(); const used = new Uint8Array(MIP.length); for (const v of this.v) if (v.on) used[v.mip] = 1;
+  update() { this.spectrum(); const used = this.used; used.fill(0); for (const v of this.v) if (v.on) used[v.mip] = 1;
     for (let i = 0; i < MIP.length; i++) { if (!used[i]) { this.have[i] = 0; continue; } const t = this.A[i]; this.A[i] = this.B[i]; this.B[i] = t; this.table(i, this.B[i]); if (!this.have[i]) { this.A[i].set(this.B[i]); this.have[i] = 1; } }
     for (const v of this.v) if (v.on) for (let i = 0; i < v.bn; i++) v.bt[i] = this.spec[v.bi[i]] * v.sw[i] * 0.12; }
-  noteOn(n, vel) { const P = this.P; let v = this.v.find(x => x.on && x.note === n) || this.v.find(x => !x.on); if (!v) { v = this.v[0]; for (const x of this.v) if (x.age < v.age) v = x; }
-    v.start(n, vel, P, this.spec, ++this.serial); for (let i = 0; i < v.bn; i++) v.bg[i] = v.bt[i] = this.spec[v.bi[i]] * v.sw[i] * 0.12;
+  noteOn(n, vel, seq) { const P = this.P; let v = this.v.find(x => x.on && x.note === n && x.seq === !!seq) || this.v.find(x => !x.on); if (!v) { v = this.v[0]; for (const x of this.v) if (x.age < v.age) v = x; }
+    v.start(n, vel, P, this.spec, ++this.serial, !!seq); this.coef(v);
     if (!this.have[v.mip]) { this.table(v.mip, this.B[v.mip]); this.A[v.mip].set(this.B[v.mip]); this.have[v.mip] = 1; } }
+  coef(v) { const P = this.P, F = P.flt, L = P.lfo1, md = L.on ? this.m1 * L.depth : 0, nu = 1 + Math.round(P.uni * 4), det = P.uni * 0.012, pm = L.dest === 4 ? Math.pow(2, md / 12) : 1;
+    for (let u = 0; u < nu; u++) v.inc[u] = v.f * pm * (1 + (nu > 1 ? det * (u - (nu - 1) / 2) / ((nu - 1) / 2) : 0)) / SR * TS;
+    const c = F.cut * Math.pow(v.f / 261.6, 0.3) * Math.pow(2, F.depth * 5 * (v.env - 0.5) + (L.dest === 2 ? md * 3 : 0)), q = 0.6 + F.res * F.res * 14; v.flt.set(c, q); v.fR.set(c, q); }
+  step() { const S = this.P.seq; this.stepLen = clamp(this.sinceStep, SR / 200, SR * 4); this.sinceStep = 0; for (const v of this.v) if (v.on && v.seq) v.gate = false;
+    const path = S.path; if (!path || !path.length) return; this.si = (this.si + 1) % path.length; const nd = path[this.si]; this.node = nd; if (!S.act[nd]) return;
+    const sc = SCALES[S.scale] || SCALES[0], dg = S.notes[nd] | 0, n = S.root + this.tr + sc[dg % sc.length] + 12 * Math.floor(dg / sc.length); this.noteOn(clamp(n, 12, 108), 0.85, true); this.gateLeft = Math.max(CT, this.stepLen * S.gate); }
+  control() { const P = this.P, dt = CT / SR, A = P.lfo1, B = P.lfo2, S = P.seq; let r1 = A.rate, s1 = A.shape;
+    if (B.on) { const v2 = this.l2.second(B.rate, B.shape, dt) * B.depth; if (B.mode !== 1) r1 *= Math.pow(2, v2 * 2.5); if (B.mode !== 0) s1 = clamp(s1 + v2 * 0.3, 0, 1); }
+    this.m1 = A.on ? this.l1.main(r1, s1, dt) : 0; const ev = A.on ? this.l1.ev : 0;
+    // the clock: tempo, the LFO itself, tempo times or divided by the LFO, or an outside clock
+    this.sinceStep += CT; this.sinceTick += dt;
+    if (S.run) { if (!this.wasRun) { this.si = -1; this.sph = 1; } const base = S.bpm / 60 * 4 * S.rate, u = (this.m1 + 1) / 2; let n = 0;
+      if (S.clock === 1 && A.on) n = ev; else if (S.clock === 4 && this.sinceTick < 1) { while (this.tickAcc >= 1) { this.tickAcc -= 1; n++; } }
+      else { const f = S.clock === 2 && A.on ? base * (1 + 3 * u) : S.clock === 3 && A.on ? base / (1 + 3 * u) : base; this.sph += f * dt; if (this.sph >= 1) { this.sph -= 1; n = 1; } }
+      if (n) this.step(); } else if (this.wasRun) { for (const v of this.v) if (v.seq) v.gate = false; this.node = -1; }
+    this.wasRun = S.run; if (this.gateLeft > 0) { this.gateLeft -= CT; if (this.gateLeft <= 0) for (const v of this.v) if (v.on && v.seq) v.gate = false; }
+    for (const v of this.v) if (v.on) this.coef(v); }
   process(inputs, outputs) { const L = outputs[0][0], R = outputs[0][1] || L, n = L.length, P = this.P; if (!P) return true;
-    for (const d of this.q) { if (d.type === 'on') this.noteOn(d.n, d.v); else if (d.type === 'off') { for (const v of this.v) if (v.on && v.note === d.n) v.gate = false; } else if (d.type === 'panic') for (const v of this.v) { v.on = false; v.gate = false; } } this.q.length = 0;
-    const aK = 1 / (Math.max(0.001, P.atk) * SR), dK = Math.exp(-1 / (Math.max(0.005, P.dec) * SR * 0.35)), rK = Math.exp(-1 / (Math.max(0.005, P.rel) * SR * 0.35)), nu = 1 + Math.round(P.uni * 4), det = P.uni * 0.012, ug = 1 / Math.sqrt(nu);
+    for (const d of this.q) { if (d.type === 'on') this.noteOn(d.n, d.v, false); else if (d.type === 'off') { for (const v of this.v) if (v.on && !v.seq && v.note === d.n) v.gate = false; } else if (d.type === 'panic') { for (const v of this.v) { v.on = false; v.gate = false; } }
+      else if (d.type === 'tr') this.tr = d.n; else if (d.type === 'tick') { this.tickAcc += P.seq.rate / 6; this.sinceTick = 0; } } this.q.length = 0;
+    const aK = 1 / (Math.max(0.001, P.atk) * SR), dK = Math.exp(-1 / (Math.max(0.005, P.dec) * SR * 0.35)), rK = Math.exp(-1 / (Math.max(0.005, P.rel) * SR * 0.35)), nu = 1 + Math.round(P.uni * 4), ug = 1 / Math.sqrt(nu), F = P.flt, drv = F.drive, post = F.post, X = P.fx;
     let act = 0, sum = 0;
-    for (let s = 0; s < n; s++) { if (this.t >= HOP) { this.t = 0; this.update();
-        for (const v of this.v) if (v.on) { for (let u = 0; u < nu; u++) v.inc[u] = v.f * (1 + det * (u - (nu - 1) / 2) / Math.max(1, (nu - 1) / 2) * (nu > 1 ? 1 : 0)) / SR * TS; v.flt.set(P.cut * Math.pow(v.f / 261.6, 0.35), 0.7 + P.res * 6); v.fR.set(P.cut * Math.pow(v.f / 261.6, 0.35), 0.7 + P.res * 6); } }
+    for (let s = 0; s < n; s++) { if ((s & (CT - 1)) === 0) this.control(); if (this.t >= HOP) { this.t = 0; this.update(); }
       const x = this.t / HOP; this.t++; let l = 0, r = 0;
       for (let vi = 0; vi < MAXV; vi++) { const v = this.v[vi]; if (!v.on) continue;
         if (v.gate) { if (v.st === 0) { v.env += aK; if (v.env >= 1) { v.env = 1; v.st = 1; } } else v.env = P.sus + (v.env - P.sus) * dK; } else { v.env *= rK; v.hold *= rK; }
@@ -131,11 +212,18 @@ class Nacre extends AudioWorkletProcessor {
         if (P.bell > 0.001 && v.bn) { let ex = 0; if (v.burst > 0) { const w = v.burst / v.bLen; ex = (Math.random() * 2 - 1) * w * w * (0.3 + 0.7 * v.vel) * (0.5 + P.hit); v.burst--; } if (P.bow > 0.001 && v.gate) ex += (Math.random() * 2 - 1) * P.bow * 0.05 * v.env;
           v.lp += (ex - v.lp) * (0.15 + 0.85 * P.hit); ex = v.lp; let b = 0; for (let i = 0; i < v.bn; i++) { const g = v.bg[i] += (v.bt[i] - v.bg[i]) * 0.002, y = v.c1[i] * v.y1[i] - v.c2[i] * v.y2[i] + ex * g; v.y2[i] = v.y1[i]; v.y1[i] = y; b += y; }
           b *= P.bell * v.hold * 0.9; ol += b; or += b; }
-        l += v.flt.tick(ol); r += v.fR.tick(or); act++;
+        if (drv > 0.005 && !post) { ol = pent(ol, drv); or = pent(or, drv); }
+        ol = v.flt.tick(ol); or = v.fR.tick(or);
+        if (drv > 0.005) { if (post) { ol = pent(ol, drv); or = pent(or, drv); } v.dcl += (ol - v.dcl) * 0.003; v.dcr += (or - v.dcr) * 0.003; ol -= v.dcl; or -= v.dcr; }
+        l += ol; r += or; act++;
         if (!v.gate && v.env < 1e-4 && v.hold < 1e-4) v.on = false; }
-      this.fx.tick(l, r, P.fx); l = ft(this.fx.l * P.master); r = ft(this.fx.r * P.master); L[s] = l; R[s] = r; sum += l * l + r * r; }
+      if (X.tape.on) { this.tape.tick(l, r, X.tape); l = this.tape.l; r = this.tape.r; }
+      if (X.taps.on) { this.taps.tick(l, r, X.taps); l = this.taps.l; r = this.taps.r; }
+      if (X.room.on) { this.room.tick(l, r, X.room); l = this.room.l; r = this.room.r; }
+      if (X.comp.on) { this.sq.tick(l, r, X.comp); l = this.sq.l; r = this.sq.r; }
+      l = ft(l * P.master); r = ft(r * P.master); L[s] = l; R[s] = r; sum += l * l + r * r; }
     this.rms += (Math.sqrt(sum / (2 * n)) - this.rms) * 0.2; this.vz += n;
-    if (this.vz >= SR / 30) { this.vz = 0; this.port.postMessage({ type: 'viz', rms: this.rms, active: Math.round(act / n), pos: this.pos, spec: Array.from(this.spec) }); }
+    if (this.vz >= SR / 30) { this.vz = 0; this.port.postMessage({ type: 'viz', rms: this.rms, active: Math.round(act / n), pos: this.pos, spec: Array.from(this.spec), si: this.si, node: this.node, l1: this.m1, l2: this.l2.v, gr: X.comp.on ? this.sq.gr : 0, dip: X.tape.on ? this.tape.dip : 0 }); }
     return true; }
 }
 registerProcessor('nacre', Nacre);
