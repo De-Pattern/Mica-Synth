@@ -104,9 +104,26 @@ button:focus-visible{outline:1px solid var(--or);outline-offset:3px}
 .sl .sk{top:calc(50% - 6px);width:19px;height:12px;margin-left:-9.5px;border-radius:50%;background:radial-gradient(ellipse at 50% 30%,var(--cap1),var(--cap2) 85%);box-shadow:0 2px 4px var(--capsh),0 1px 0 var(--capsh),0 0 0 1px var(--capedge),inset 0 1px 0 var(--caphi)}
 .sl .sk::after{content:"";position:absolute;left:8.5px;top:3px;bottom:3px;width:2px;border-radius:1px;background:var(--capline);box-shadow:0 0 4px var(--glow)}
 .sl:active .sk{box-shadow:0 1px 2px var(--capsh),0 0 0 1px var(--capedge),inset 0 1px 0 var(--caphi)}
-.chip{background:linear-gradient(var(--btn1),var(--btn2));border:1px solid var(--btnline);box-shadow:0 2px 0 var(--btnedge),0 4px 6px var(--btnsh),inset 0 1px 0 var(--btnhi);transition:transform .06s,box-shadow .06s;position:relative;top:0}
-.chip:active{transform:translateY(2px);box-shadow:0 0 0 var(--btnedge),0 1px 1px var(--btnsh),inset 0 2px 4px var(--btnin)}
-.chip[aria-pressed=true]{transform:translateY(2px);background:linear-gradient(var(--btn2),var(--btn1));border-color:var(--btnon);box-shadow:0 0 0 var(--btnedge),inset 0 2px 5px var(--btnin),0 0 12px var(--glow)}
+.chip{background:transparent;border:1px solid #9d9784;box-shadow:none;color:var(--ink)}
+.chip:hover{background:rgba(43,69,61,.06)}.chip:active{background:rgba(43,69,61,.14)}
+.chip[aria-pressed=true]{background:#2b453d;border-color:#2b453d;color:#eceadf;box-shadow:none}
+#bRun{border-color:#8a4844;color:#8a4844!important;font-weight:700}#bRun[aria-pressed=true]{background:#b0605b;border-color:#b0605b;color:#fff!important;box-shadow:none}
+.mc{background:#1d1d1e!important;border-color:#1d1d1e!important;color:#8f8b80!important;font-weight:500;text-shadow:0 1px 1px rgba(0,0,0,.7)}
+/* the sequence window: very dark grey; five looks to choose from */
+#grid{background:#1b1b1c!important;border-color:#0f0f10!important}
+#grid .sq{display:none}#grid .ring{filter:none}#grid .ord{fill:#a8a396;font-size:10.5px}#gHint,#gHint2{fill:#a8a396!important}
+#grid .body,#grid .sq{fill:none;stroke:#6f6c65;stroke-width:1.3;stroke-dasharray:2 5}#grid .nt{fill:#77746c;fill-opacity:1}
+#grid .on .body,#grid .on .sq{stroke-dasharray:none}
+#grid.sA .on .body{fill:#252526;stroke:#bdb6a8;stroke-width:1.4}#grid.sA .on .nt{fill:#e8e6dc}#grid.sA .in .body{fill:#8a4844;stroke:#d59088}#grid.sA .ring{stroke:#e8e6dc;stroke-width:2}#grid.sA .now .body{fill:#b0605b}
+#grid.sA #gPath{stroke:#e3dacd;stroke-opacity:.6;stroke-width:2}#grid.sA #gArr path{stroke:#e3dacd;stroke-opacity:.9}#grid.sA #gBack{stroke:#e3dacd}#grid.sA #gNew{stroke:#fff;filter:none}
+#grid.sB .on .body{fill:#29292a;stroke:#5f5c56}#grid.sB .on .nt{fill:#cfcabd}#grid.sB .in .body{fill:#6e2f2c;stroke:#b0605b;stroke-width:1.6}#grid.sB .in .nt{fill:#f1e9dc}#grid.sB .ring{display:none}#grid.sB .now .body{fill:#e3dacd;stroke:#fff}#grid.sB .now .nt{fill:#1b1b1c}
+#grid.sB #gPath{stroke:#d07a73;stroke-opacity:.85;stroke-width:2.5}#grid.sB #gArr path{stroke:#e9a39c;stroke-opacity:1}#grid.sB #gBack{stroke:#d07a73}#grid.sB #gNew{stroke:#f1c4bf;filter:none}
+#grid.sC .on .body{fill:#202a26;stroke:#4d6358}#grid.sC .on .nt{fill:#cfd6cc}#grid.sC .in .body{fill:#2b453d;stroke:#a9c5a2;stroke-width:1.6}#grid.sC .in .nt{fill:#eef2ea}#grid.sC .ring{stroke:#b0605b;stroke-width:2.5}#grid.sC .now .body{fill:#b0605b;stroke:#e8a69f}
+#grid.sC #gPath{stroke:#e3dacd;stroke-opacity:.6;stroke-width:2}#grid.sC #gArr path{stroke:#e3dacd;stroke-opacity:.9}#grid.sC #gBack{stroke:#e3dacd}#grid.sC #gNew{stroke:#a9c5a2;filter:none}
+#grid.sD .on .body{fill:#343435;stroke:none}#grid.sD .on .nt{fill:#cfcabd}#grid.sD .in .body{fill:#e3dacd;stroke:none}#grid.sD .in .nt{fill:#232221}#grid.sD .ring{stroke:#e3dacd;stroke-width:2}#grid.sD .now .body{fill:#b0605b}#grid.sD .now .nt{fill:#fff}
+#grid.sD #gPath{stroke:#b0605b;stroke-opacity:.95;stroke-width:3.5}#grid.sD #gArr path{stroke:#1b1b1c;stroke-opacity:0}#grid.sD #gBack{stroke:#b0605b;stroke-opacity:.5}#grid.sD #gNew{stroke:#e8a69f;filter:none}#grid.sD .ord{fill:#b0605b;font-weight:700}
+#grid.sE .body{display:none}#grid.sE .sq{display:block}#grid.sE .on .sq{fill:#232324;stroke:#8d897f;stroke-width:1.3}#grid.sE .on .nt{fill:#e8e6dc}#grid.sE .in .sq{fill:#2b453d;stroke:#e3dacd}#grid.sE .ring{display:none}#grid.sE .now .sq{fill:#b0605b;stroke:#fff}
+#grid.sE #gPath{stroke:#e3dacd;stroke-opacity:.55;stroke-width:2}#grid.sE #gArr path{stroke:#e3dacd;stroke-opacity:.9}#grid.sE #gBack{stroke:#e3dacd}#grid.sE #gNew{stroke:#fff;filter:none}
 .box,.fx,.alt,#fbox{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.10'/%3E%3C/svg%3E");box-shadow:inset 0 1px 0 var(--panhi),inset 0 -1px 0 var(--panlo),0 1px 2px var(--pansh);transition:background-color .25s}
 .box:hover,.fx:hover,.alt:hover,#fbox:hover{background-color:var(--panhover)}
 #stage::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .7' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='400' height='200' filter='url(%23b)' opacity='.05'/%3E%3C/svg%3E");mix-blend-mode:screen}
@@ -152,11 +169,11 @@ button:focus-visible{outline:1px solid var(--or);outline-offset:3px}
       <span class="lab edge" style="left:74px;bottom:12px">low partials</span><span class="lab edge" style="right:150px;bottom:12px">high partials →</span><span class="lab edge" style="right:18px;top:16px">↑ later frames</span>
       <div id="drop">drop an image or a sound</div>
     </div>
-    <div style="display:flex;gap:26px;align-items:baseline;height:30px;white-space:nowrap">
-      <span><span class="lab">tool </span><span class="num" id="rTool" style="color:var(--or)">scan</span></span>
-      <span><span class="lab">position </span><span class="num" id="rPos">30</span></span>
-      <button class="chip lab mini" id="bRec" aria-pressed="false" style="margin-left:6px">rec motion</button><button class="chip lab mini" id="bClr">clear</button><span class="lab" id="rMot" style="font-size:10.5px;color:var(--or)"></span>
-      <span class="lab" id="rHint" style="margin-left:auto;color:var(--grey);font-size:10.5px;overflow:hidden;text-overflow:ellipsis"></span>
+    <div style="display:flex;gap:14px;align-items:baseline;height:30px;white-space:nowrap">
+      <span style="display:inline-block;width:118px"><span class="lab">tool </span><span class="num" id="rTool" style="color:var(--or)">scan</span></span>
+      <span style="display:inline-block;width:128px"><span class="lab">position </span><span class="num" id="rPos" style="display:inline-block;width:46px">30</span></span>
+      <button class="chip lab mini" id="bRec" aria-pressed="false" style="margin-left:0">rec motion</button><button class="chip lab mini" id="bClr">clear</button><span class="lab" id="rMot" style="font-size:10.5px;color:var(--or)"></span>
+      <span class="lab" id="rHint" style="display:none;margin-left:auto;color:var(--grey);font-size:10.5px;overflow:hidden;text-overflow:ellipsis"></span>
     </div>
     <div id="orbs"></div>
   </div>
@@ -169,7 +186,7 @@ button:focus-visible{outline:1px solid var(--or);outline-offset:3px}
   </div>
 </div>
 <div id="pgSeq" class="page">
-  <svg id="grid" viewBox="0 0 560 560" aria-label="The sequence: sixteen nodes. Drag across them to set the order they play in; click one to switch it on or off."></svg>
+  <svg id="grid" class="sA" viewBox="0 0 560 560" aria-label="The sequence: sixteen nodes. Drag across them to set the order they play in; click one to switch it on or off."></svg>
   <div id="seqR"><svg id="cab" aria-hidden="true" style="position:absolute;left:-25px;top:0;width:26px;overflow:visible;pointer-events:none"></svg>
     <div class="box"><div class="rowc" style="height:34px"><button class="chip lab" id="bRun" aria-pressed="false"><span class="lamp" style="display:inline-block;vertical-align:-2px;margin-right:8px"></span>run</button><span class="rowc" id="sMode"></span><button class="chip lab" id="bRestart">reset</button><button class="chip lab" id="bClearP">clear line</button><span class="lab" id="rSeq" style="margin-left:auto;font-size:10.5px;color:var(--or);white-space:nowrap"></span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:22px" id="sS"></div>

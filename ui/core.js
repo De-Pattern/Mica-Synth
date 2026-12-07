@@ -17,7 +17,7 @@ const TABLES = [
 const ALTN = ['off', 'tilt', 'comb', 'shift', 'stretch', 'smear', 'odd · even', 'gate', 'fold', 'vowel', 'shuffle', 'contrast'];
 const ALTP = ['', 'dark ↔ bright', 'spacing', 'down ↔ up', 'squeeze ↔ spread', 'low ↔ high', 'odd ↔ even', 'threshold', 'fold point', 'vowel', 'block size', 'soft ↔ hard'];
 const FX0 = () => ({ tape: { on: 0, drag: 0.5, weight: 0.45, dbl: 0, lag: 0.3, pre: 0, mix: 1 }, taps: { on: 0, n: 8, len: 0.75, spread: 0.5, taper: 0.7, slurm: 0.2, fb: 0.25, width: 0.8, mix: 0.35 },
-  room: { on: 1, size: 0.55, decay: 0.55, fog: 0.2, grain: 0, age: 0, mix: 0.25 }, comp: { on: 0, squish: 0.6, rel: 0.4, mix: 1 } });
+  room: { on: 1, size: 0.55, decay: 0.55, fog: 0.2, grain: 0, age: 0, mix: 0.25 }, comp: { on: 0, squish: 0.6, thr: 0.4, ratio: 0.6, rel: 0.4, mix: 1 } });
 const SEQ0 = () => ({ run: 0, bpm: 110, clock: 0, rate: 1, len: 16, gate: 0.5, root: 48, scale: 3, path: [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12], draw: [0, 1, 2, 3, 7, 6, 5, 4, 8, 9, 10, 11, 15, 14, 13, 12], notes: [0, 2, 4, 3, 5, 7, 4, 2, 6, 4, 9, 7, 5, 3, 2, 4], act: [1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0] });
 const P0 = () => ({ pos: 0.3, scanRate: 0.15, scanDepth: 0.3, part: 0.8, bell: 0, breath: 0, bow: 0, uni: 0.3, stretch: 0, ring: 2.5, hit: 0.5, atk: 0.005, dec: 0.8, sus: 0.7, rel: 0.6, master: 0.8,
   flt: { cut: 9000, res: 0.15, drive: 0, depth: 0, post: 0, type: 0 }, mm: [[0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]], alt: [0, 1, 2, 3].map(() => ({ t: 0, a: 0.5, p: 0.5, r: 0 })), fx: FX0(),

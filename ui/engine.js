@@ -65,7 +65,7 @@ class Tape { constructor() { this.N = 1 << 17; this.L = new Float32Array(this.N)
     if (q.drag > 0.005 && this.cool <= 0 && this.ef > this.es * 1.7 + 0.008) { this.dip = Math.max(this.dip, q.drag); this.cool = 0.09 * SR; }
     this.dip *= Math.exp(-1 / ((0.06 + q.weight * q.weight * 1.6) * SR));
     if (--this.rc <= 0) { this.rc = (0.05 + Math.random() * 0.3) * SR; this.rt = Math.random() * 2 - 1; } this.rw += (this.rt - this.rw) * 0.00015; this.wp += 0.55 / SR; if (this.wp > 1) this.wp -= 1;
-    const base = 96, behind = this.lag - base, spd = 1 - this.dip * 0.5 - q.drag * 0.02 * (1 + this.rw) + (1 - this.dip) * Math.min(0.14, behind / SR * 3.5);
+    const base = 96, behind = this.lag - base, room = Math.max(0, 1 - behind / (SR * (0.035 + 0.2 * q.drag))), spd = 1 - this.dip * 0.5 * room - q.drag * 0.02 * (1 + this.rw) + (1 - this.dip * room) * Math.min(0.14, behind / SR * 3.5);
     this.lag = clamp(this.lag + 1 - spd, base, N - 4096); const pos = this.w - this.lag - q.drag * 22 * (1 + Math.sin(TAU * this.wp)) + N * 2;
     let yl = this.rd(this.L, pos), yr = this.rd(this.R, pos);
     if (q.dbl > 0.005) { const p2 = pos - (0.002 + q.lag * 0.06) * SR - 60 * (1 + this.rw) * (0.3 + q.lag), sl = this.rd(this.L, p2), sr = this.rd(this.R, p2), k = q.dbl * 0.9; yl = yl * (1 - k * 0.25) + sr * k; yr = yr * (1 - k * 0.25) + sl * k; }
@@ -123,14 +123,17 @@ class Room { constructor() { const mk = n => ({ b: new Float32Array(n), i: 0, n 
     const g = this.m.tick(l * l + r * r, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * g; this.l = l * cg + yl * sg; this.r = r * cg + yr * sg; } }
 
 // ---------- squash: a FET limiter that listens to its own output, pushed much too hard ----------
-class Squash { constructor() { this.env = 0; this.slow = 0; this.g = 1; this.yl = 0; this.yr = 0; this.m = new Match(0.1, 12); this.l = 0; this.r = 0; this.gr = 0; }
-  tick(l, r, q) { const s = q.squish, ing = 1 + s * s * 40, T = 0.18, R = 4 + s * 16, xl = l * ing, xr = r * ing;
-    const a = Math.max(this.yl < 0 ? -this.yl : this.yl, this.yr < 0 ? -this.yr : this.yr), rel = Math.exp(-1 / ((0.03 + q.rel * q.rel * 0.9) * SR));
-    if (a > this.env) this.env += (a - this.env) * 0.35; else this.env = a + (this.env - a) * rel;                    // attack in a few samples
-    const over = this.env > T ? Math.log(this.env / T) * (R - 1) : 0; this.slow += (over * 0.35 - this.slow) * (over * 0.35 > this.slow ? 0.01 : 0.00002);   // part of the squeeze lets go slowly
-    this.g = Math.exp(-(over + this.slow)); this.gr = over + this.slow; let yl = xl * this.g, yr = xr * this.g; this.yl = yl; this.yr = yr;
-    yl = ft(yl * 1.6 + 0.12 * s * yl * (yl < 0 ? -yl : yl) * 4) * 0.62; yr = ft(yr * 1.6 + 0.12 * s * yr * (yr < 0 ? -yr : yr) * 4) * 0.62;                 // the FET's own colour
-    const g = this.m.tick(l * l + r * r, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * g; this.l = l * cg + yl * sg; this.r = r * cg + yr * sg; } }
+class Squash { constructor() { this.e = 0; this.g = 0; this.slow = 0; this.m = new Match(0.1, 40); this.l = 0; this.r = 0; this.gr = 0; this.ka = 1 - Math.exp(-1 / (0.0015 * SR)); this.kr = 1 - Math.exp(-1 / (0.012 * SR)); this.kg = 1 - Math.exp(-1 / (0.002 * SR)); }
+  // Feed-forward, worked in decibels, and nothing in it moves faster than a couple of milliseconds, so it squeezes without breaking up.
+  // The deeper it has been pressed the slower it lets go, and a part of the squeeze stays in for a second or so: putty, not a gate.
+  tick(l, r, q) { const s = q.squish, th = q.thr === undefined ? 0.4 : q.thr, ra = q.ratio === undefined ? 0.6 : q.ratio, thr = -42 + th * 36, R = 2 + ra * ra * 28, ing = Math.exp(s * 2.76), xl = l * ing, xr = r * ing;
+    const a = Math.max(xl < 0 ? -xl : xl, xr < 0 ? -xr : xr); this.e += (a - this.e) * (a > this.e ? this.ka : this.kr);
+    const ov = 8.6859 * Math.log(this.e + 1e-6) - thr, k = ov <= -6 ? 0 : ov < 6 ? (ov + 6) * (ov + 6) / 24 : ov, want = k * (1 - 1 / R);        // a 12 dB knee
+    if (want > this.g) this.g += (want - this.g) * this.kg; else this.g += (want - this.g) / ((0.05 + q.rel * q.rel * 0.8) * (1 + s * this.g * 0.12) * SR);
+    const hold = this.g * 0.3 * s; this.slow += (hold - this.slow) * (hold > this.slow ? 0.002 : 1 / (1.3 * SR));
+    const tot = this.g + this.slow, g = Math.exp(-tot * 0.11513); this.gr = tot * 0.11513;
+    const yl = ft(xl * g * 1.25) * 0.8, yr = ft(xr * g * 1.25) * 0.8;                                                                      // a soft ceiling for what the attack lets through
+    const mg = this.m.tick(l * l + r * r, yl * yl + yr * yr), m = q.mix, cg = Math.cos(m * 1.5708), sg = Math.sin(m * 1.5708) * mg; this.l = l * cg + yl * sg; this.r = r * cg + yr * sg; } }
 
 // ---------- the two LFOs ----------
 const WV = (i, p) => i === 0 ? Math.sin(TAU * p) : i === 1 ? 1 - 4 * Math.abs(p - 0.5) : i === 2 ? 2 * p - 1 : p < 0.5 ? 1 : -1;
@@ -204,7 +207,7 @@ class Mica extends AudioWorkletProcessor {
     Object.assign(this.tq, P.fx.tape); this.tq.drag = clamp(this.tq.drag + this.md[7], 0, 1);
     // the clock: tempo, the LFO itself, tempo times or divided by the LFO, or an outside clock
     this.sinceStep += CT; this.sinceTick += dt;
-    if (S.run) { if (!this.wasRun) { this.si = -1; this.sph = 1; } const base = clamp(+S.bpm || 110, 20, 400) / 60 * 4 * clamp(+S.rate || 1, 0.125, 8), u = clamp((this.m1 + 1) / 2, 0, 1); let n = 0;
+    if (S.run) { if (!this.wasRun) { this.si = -1; this.sph = 1; } const lfoClock = A.on && S.clock >= 1 && S.clock <= 3, base = clamp(+S.bpm || 110, 20, 400) / 60 * 4 * (lfoClock ? 1 : clamp(+S.rate || 1, 0.125, 8)), u = clamp((this.m1 + 1) / 2, 0, 1); let n = 0;
       if (S.clock === 1 && A.on) n = ev; else if (S.clock === 4 && this.sinceTick < 1) { while (this.tickAcc >= 1) { this.tickAcc -= 1; n++; } }
       else { const f = S.clock === 2 && A.on ? base * (1 + 3 * u) : S.clock === 3 && A.on ? base / (1 + 3 * u) : base; this.sph += f * dt; if (this.sph >= 1) { this.sph -= 1; n = 1; } }
       if (n) this.step(); } else if (this.wasRun) { for (const v of this.v) if (v.seq) v.gate = false; this.node = -1; }
