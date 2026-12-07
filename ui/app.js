@@ -70,7 +70,7 @@ const px = (k, d) => X0 + Math.pow(k / (NP - 1), XP) * WW + d * SX, py = (d, m) 
 function drawTable() { const V = oLive ? E : T; go.setTransform(2, 0, 0, 2, 0, 0); go.clearRect(0, 0, VW, VH); go.lineJoin = 'round';
   for (let j = NF - 1; j >= 0; j -= 2) { const d = j / (NF - 1), o = j * NP; go.beginPath(); go.moveTo(px(0, d), py(d, 0));
     for (let k = 0; k < NP; k++) go.lineTo(px(k, d), py(d, V[o + k])); go.lineTo(px(NP - 1, d), py(d, 0)); go.closePath();
-    go.fillStyle = '#1b1b1c'; go.fill(); go.strokeStyle = 'rgba(95,143,124,' + (0.45 + 0.1 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
+    go.fillStyle = '#1b1b1c'; go.fill(); go.strokeStyle = '#2b453d'; go.lineWidth = 0.9; go.stroke(); } }
 function render() { if (dirtyDraw) { drawTable(); dirtyDraw = false; } g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); g2.drawImage(off, 0, 0); g2.setTransform(2, 0, 0, 2, 0, 0);
   const d = viz.pos, s = viz.spec; g2.strokeStyle = 'rgba(43,69,61,.8)'; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(px(0, d) - 10, py(d, 0)); g2.lineTo(px(NP - 1, d) + 10, py(d, 0)); g2.stroke();
   // rest position and the reach of the scan
