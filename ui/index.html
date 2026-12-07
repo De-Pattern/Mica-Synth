@@ -137,12 +137,12 @@ button:focus-visible{outline:1px solid var(--or);outline-offset:3px}
   </div>
   <div style="display:flex;gap:14px;align-items:center">
     <div id="pages" style="display:flex;gap:5px"><button class="chip lab" data-p="0" aria-pressed="true">surface</button><button class="chip lab" data-p="1" aria-pressed="false">sequence</button><button class="chip lab" data-p="2" aria-pressed="false">fx</button></div>
-    <span><span class="lab">voices </span><span class="num" id="rVoices">0</span></span>
-    <span style="display:inline-block;width:106px"><span class="lab">out </span><span class="num" id="rOut">−∞</span></span>
+    <span style="display:inline-block;width:76px;white-space:nowrap"><span class="lab">voices </span><span class="num" id="rVoices" style="display:inline-block;width:26px">0</span></span>
+    <span style="display:inline-block;width:112px;white-space:nowrap"><span class="lab">out </span><span class="num" id="rOut" style="display:inline-block;width:72px">−∞</span></span>
     <span id="volW" style="width:112px"></span>
     <button class="chip lab" id="bHold" aria-pressed="false">hold</button>
     <button class="chip lab" id="bQuiet">quiet</button>
-    <button class="chip lab" id="bMenu" aria-pressed="false" aria-label="Menu: presets and MIDI controls" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">menu</button>
+    <button class="chip lab" id="bMenu" aria-pressed="false" aria-label="Menu: presets and MIDI controls" style="width:130px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">menu</button>
   </div>
 </div>
 <div id="main" class="page on">
@@ -182,7 +182,7 @@ button:focus-visible{outline:1px solid var(--or);outline-offset:3px}
   <div id="seqR"><svg id="cab" aria-hidden="true" style="position:absolute;left:-25px;top:0;width:26px;overflow:visible;pointer-events:none"></svg>
     <div class="box"><div class="rowc" style="height:34px"><button class="chip lab" id="bRun" aria-pressed="false"><span class="lamp" style="display:inline-block;vertical-align:-2px;margin-right:8px"></span>run</button><span class="rowc" id="sMode"></span><button class="chip lab" id="bRestart">reset</button><button class="chip lab" id="bClearP">clear line</button><span class="lab" id="rSeq" style="margin-left:auto;font-size:10.5px;color:var(--or);white-space:nowrap"></span></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:22px" id="sS"></div>
-      <div class="rowc" style="height:32px"><span class="lab" style="font-size:10.5px;width:70px">rate</span><span class="rowc" id="sRate"></span><span class="lab" style="font-size:10.5px;margin-left:14px">scale</span><button class="chip lab" id="bScale"></button><button class="chip lab" id="bRand">scatter notes</button></div></div>
+      <div class="rowc" style="height:32px"><span class="lab" style="font-size:10.5px;width:70px">rate</span><span class="rowc" id="sRate"></span><span class="lab" style="font-size:10.5px;margin-left:14px">scale</span><button class="chip lab" id="bScale" style="width:84px;flex:none;padding:0"></button><button class="chip lab" id="bRand">scatter notes</button></div></div>
     <div class="box" id="boxClock"><div class="rowc" style="height:32px"><span class="lab" style="width:70px">Clock</span><span class="rowc" id="sClock"></span></div><span class="lab" id="rClock" style="font-size:10px;color:var(--dim);letter-spacing:.05em;text-transform:none;height:14px"></span></div>
     <div class="box" id="l1"><div class="rowc" style="height:36px"><button class="chip lab" id="bL1" aria-pressed="false" style="height:30px"><span class="lamp" style="display:inline-block;vertical-align:-2px;margin-right:7px"></span>lfo 1</button><span class="num" id="rL1" style="font-size:19px;flex:1"></span><canvas class="scope" id="sc1" width="240" height="68"></canvas></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:22px" id="l1S"></div></div>
