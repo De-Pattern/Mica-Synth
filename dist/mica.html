@@ -108,7 +108,7 @@ button:focus-visible{outline:1px solid var(--or);outline-offset:3px}
 #bRun{border-color:#8a4844;color:#8a4844!important;font-weight:700}#bRun[aria-pressed=true]{background:#b0605b;border-color:#b0605b;color:#fff!important;box-shadow:none}
 .mc{background:#1d1d1e!important;border-color:#1d1d1e!important;color:#8f8b80!important;font-weight:500;text-shadow:0 1px 1px rgba(0,0,0,.7)}
 /* the sequence window: very dark grey; cream discs on the line, a heavy maroon line, the playing node in maroon */
-#grid{background:#1b1b1c!important;border-color:#0f0f10!important}
+#grid,#screen{background:#1b1b1c!important;border-color:#0f0f10!important}
 #grid .sq{display:none}#grid .ring{filter:none}#grid .ord{fill:#a8a396;font-size:10.5px}#gHint,#gHint2{fill:#a8a396!important}
 #grid .body,#grid .sq{fill:none;stroke:#6f6c65;stroke-width:1.3;stroke-dasharray:2 5}#grid .nt{fill:#77746c;fill-opacity:1}
 #grid .on .body,#grid .on .sq{stroke-dasharray:none}
@@ -553,7 +553,7 @@ const px = (k, d) => X0 + Math.pow(k / (NP - 1), XP) * WW + d * SX, py = (d, m) 
 function drawTable() { const V = oLive ? E : T; go.setTransform(2, 0, 0, 2, 0, 0); go.clearRect(0, 0, VW, VH); go.lineJoin = 'round';
   for (let j = NF - 1; j >= 0; j -= 2) { const d = j / (NF - 1), o = j * NP; go.beginPath(); go.moveTo(px(0, d), py(d, 0));
     for (let k = 0; k < NP; k++) go.lineTo(px(k, d), py(d, V[o + k])); go.lineTo(px(NP - 1, d), py(d, 0)); go.closePath();
-    go.fillStyle = '#1f332c'; go.fill(); go.strokeStyle = 'rgba(227,218,205,' + (0.22 + 0.5 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
+    go.fillStyle = '#1b1b1c'; go.fill(); go.strokeStyle = 'rgba(95,143,124,' + (0.45 + 0.1 * (1 - d)).toFixed(2) + ')'; go.lineWidth = 0.9; go.stroke(); } }
 function render() { if (dirtyDraw) { drawTable(); dirtyDraw = false; } g2.setTransform(1, 0, 0, 1, 0, 0); g2.clearRect(0, 0, cv.width, cv.height); g2.drawImage(off, 0, 0); g2.setTransform(2, 0, 0, 2, 0, 0);
   const d = viz.pos, s = viz.spec; g2.strokeStyle = 'rgba(43,69,61,.8)'; g2.lineWidth = 1; g2.beginPath(); g2.moveTo(px(0, d) - 10, py(d, 0)); g2.lineTo(px(NP - 1, d) + 10, py(d, 0)); g2.stroke();
   // rest position and the reach of the scan
