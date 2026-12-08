@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS: one build for Apple silicon and Intel, back to macOS 11. These must be set before project().
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS the build runs on")
 
-set(MICA_VERSION "0.1.0" CACHE STRING "Version shown in the menu and reported to hosts")
+set(MICA_VERSION "0.1.1" CACHE STRING "Version shown in the menu and reported to hosts")
 project(Mica VERSION ${MICA_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)

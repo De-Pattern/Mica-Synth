@@ -175,14 +175,16 @@ function paintAlts() { document.querySelectorAll('.alt').forEach((el, i) => { el
 const LOW = 36, HIGH = 72, KW = 1224 / 22, isBlack = n => [1, 3, 6, 8, 10].includes(n % 12);
 (function () { let h = '', w = 0; for (let n = LOW; n <= HIGH; n++) { if (isBlack(n)) h += '<button class="bk" data-n="' + n + '" aria-label="note ' + n + '" style="left:' + (w * KW - 17) + 'px;width:34px"></button>';
   else { h += '<button class="wk" data-n="' + n + '" aria-label="note ' + n + '" style="left:' + (w * KW) + 'px;width:' + (KW - 2) + 'px">' + (n % 12 === 0 ? '<span class="lab">C' + (n / 12 - 1) + '</span>' : '') + '</button>'; w++; } } $('keys').innerHTML = h; })();
-function paintKeys() { document.querySelectorAll('#keys button').forEach(b => b.classList.toggle('on', held.has(+b.dataset.n))); }
+let kbOct = 0;   // the keys on screen slide by octaves with Z and X; the labels follow
+function paintKeys() { document.querySelectorAll('#keys button').forEach(b => { const n = +b.dataset.n + 12 * kbOct; b.classList.toggle('on', held.has(n)); const l = b.querySelector('.lab'); if (l) l.textContent = 'C' + (n / 12 - 1); }); }
+function setOct(d) { const k = clamp(kbOct + d, -2, 3); if (k === kbOct) return; kbOct = k; if (!hold) for (const n of [...held]) noteOff(n, true); paintKeys(); }
 function noteOn(n, v) { if (!node) return; if (P.seq.run) { node.port.postMessage({ type: 'tr', n: n - 48 }); held.clear(); held.add(n); paintKeys(); return; } if (hold && held.has(n)) { noteOff(n, true); return; } node.port.postMessage({ type: 'on', n, v }); held.add(n); paintKeys(); }
 function noteOff(n, force) { if (!node || P.seq.run || (hold && !force)) return; node.port.postMessage({ type: 'off', n }); held.delete(n); paintKeys(); }
-$('keys').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; b.setPointerCapture(e.pointerId); const r = b.getBoundingClientRect(); noteOn(+b.dataset.n, clamp(0.45 + 0.55 * (e.clientY - r.top) / r.height, 0.3, 1)); });
-const kUp = e => { const b = e.target.closest('button'); if (b) noteOff(+b.dataset.n); }; $('keys').addEventListener('pointerup', kUp); $('keys').addEventListener('pointercancel', kUp);
+$('keys').addEventListener('pointerdown', e => { const b = e.target.closest('button'); if (!b) return; b.setPointerCapture(e.pointerId); const r = b.getBoundingClientRect(); b.dataset.p = +b.dataset.n + 12 * kbOct; noteOn(+b.dataset.p, clamp(0.45 + 0.55 * (e.clientY - r.top) / r.height, 0.3, 1)); });
+const kUp = e => { const b = e.target.closest('button'); if (b && b.dataset.p !== undefined) noteOff(+b.dataset.p); }; $('keys').addEventListener('pointerup', kUp); $('keys').addEventListener('pointercancel', kUp);
 const KB = 'awsedftgyhujkolp;', kd = new Set();
-addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.target && e.target.tagName === 'INPUT')) return; const k = e.key.toLowerCase(); if (k === 'z') { octave = Math.max(-1, octave - 1); return; } if (k === 'x') { octave = Math.min(1, octave + 1); return; }
-  const i = KB.indexOf(k); if (i < 0 || k === '') return; const n = 48 + 12 * octave + i; kd.add(k + ':' + n); noteOn(n, 0.85); });
+addEventListener('keydown', e => { if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || (e.target && e.target.tagName === 'INPUT')) return; const k = e.key.toLowerCase(); if (k === 'z') { setOct(-1); return; } if (k === 'x') { setOct(1); return; }
+  const i = KB.indexOf(k); if (i < 0 || k === '') return; const n = 48 + 12 * kbOct + i; kd.add(k + ':' + n); noteOn(n, 0.85); });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); for (const d of [...kd]) if (d.indexOf(k + ':') === 0) { kd.delete(d); noteOff(+d.split(':')[1]); } });
 $('bHold').addEventListener('click', () => { hold = !hold; $('bHold').setAttribute('aria-pressed', hold); if (!hold) for (const n of [...held]) noteOff(n, true); });
 $('bQuiet').addEventListener('click', () => { if (node) node.port.postMessage({ type: 'panic' }); held.clear(); paintKeys(); });
